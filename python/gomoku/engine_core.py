@@ -44,6 +44,7 @@ class Engine:
         root_noise: float = 0.0,
         use_cpp: bool = False,
         rule: str = "free",
+        gpus: str = "",
     ):
         import torch
 
@@ -56,6 +57,7 @@ class Engine:
         self.eval_batch = int(os.environ.get("SAKURA_EVAL_BATCH", "64"))
         self.backend = backend
         self.device = device
+        self.gpus = gpus
         if self.cfg.model.arch_file and not os.path.isabs(self.cfg.model.arch_file):
             self.cfg.model.arch_file = os.path.join(ROOT, self.cfg.model.arch_file)
         if root_noise >= 0:
@@ -141,7 +143,8 @@ class Engine:
         from .evaluator import build_evaluator
 
         ev, label = build_evaluator(model, backend, device,
-                                    weight_path=self.weight_path, cfg=self.cfg)
+                                    weight_path=self.weight_path, cfg=self.cfg,
+                                    gpus=self.gpus)
         self.backend_label = label
         return ev
 

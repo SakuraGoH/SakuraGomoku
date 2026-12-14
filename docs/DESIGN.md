@@ -41,9 +41,10 @@
   |---|---|
   | `cuda` | PyTorch CUDA |
   | `cpu` | ONNX Runtime CPU (AVX2) |
-  | `generic` | PyTorch 自动设备（CUDA 可用则 CUDA，否则 CPU） |
+  | `generic` | 跨厂商 GPU 后端，自动回落：ONNX Runtime GPU provider（CUDA/NVIDIA → ROCm/AMD → DirectML → OpenVINO EP）→ 原生 OpenVINO GPU（Intel，OpenCL）→ PyTorch CUDA → ONNX Runtime CPU |
+  | `onnx` | `generic` 的别名 |
 
-  不包含 OpenVINO / NPU / DirectML / TensorRT。
+  多卡推理用 `--gpus 0,1`（或 `all`）；CUDA / generic 后端的 PyTorch 与 ONNX Runtime 路径会把评估 batch 分到多张卡。不包含 TensorRT、NPU 后端。
 
 ## English
 
@@ -86,6 +87,7 @@ An AlphaZero-style self-play system for 15×15 Gomoku and Renju: C++ search plus
   |---|---|
   | `cuda` | PyTorch CUDA |
   | `cpu` | ONNX Runtime CPU (AVX2) |
-  | `generic` | PyTorch auto device (CUDA if available, otherwise CPU) |
+  | `generic` | Vendor-agnostic GPU backend with fallback: ONNX Runtime GPU provider (CUDA/NVIDIA → ROCm/AMD → DirectML → OpenVINO EP) → native OpenVINO GPU (Intel, OpenCL) → PyTorch CUDA → ONNX Runtime CPU |
+  | `onnx` | Alias of `generic` |
 
-  OpenVINO, NPU, DirectML, and TensorRT are not included.
+  Multi-GPU inference: `--gpus 0,1` (or `all`); the PyTorch and ONNX Runtime paths of the CUDA / generic backends split each evaluation batch across the listed GPUs. TensorRT and NPU backends are not included.

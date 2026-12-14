@@ -9,13 +9,14 @@
 
 ```bash
 python scripts/engine_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
-    --backend generic --root-noise 0.0 --engine cpp --rule renju
+    --backend generic --gpus 0,1 --root-noise 0.0 --engine cpp --rule renju
 ```
 
 | 参数 | 说明 |
 |---|---|
 | `--weights` | 权重文件（`.pt`）；空字符串则随机初始化（仅调试用） |
-| `--backend` | `cuda`（PyTorch CUDA）/ `cpu`（ONNX Runtime CPU AVX2）/ `generic`（PyTorch 自动设备，默认） |
+| `--backend` | `cuda`（PyTorch CUDA）/ `cpu`（ONNX Runtime CPU AVX2）/ `generic`（默认；自动选择 NVIDIA/AMD/Intel GPU provider，回落到 CPU；`onnx` 为别名） |
+| `--gpus` | 多卡推理：逗号分隔的 GPU 编号（如 `0,1`）或 `all`；默认单卡 |
 | `--engine` | `python`（默认，稳定）/ `cpp`（编译 `_gomoku_cpp` 后更快） |
 | `--rule` | `free`（默认）/ `renju`（黑棋有禁手） |
 | `--root-noise` | 根节点 Dirichlet 噪声强度（分析默认 0） |
@@ -54,13 +55,14 @@ owns board state and search.
 
 ```bash
 python scripts/engine_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
-    --backend generic --root-noise 0.0 --engine cpp --rule renju
+    --backend generic --gpus 0,1 --root-noise 0.0 --engine cpp --rule renju
 ```
 
 | Option | Description |
 |---|---|
 | `--weights` | Weight file (`.pt`); empty string means random initialization (debug only) |
-| `--backend` | `cuda` (PyTorch CUDA) / `cpu` (ONNX Runtime CPU AVX2) / `generic` (PyTorch auto device, default) |
+| `--backend` | `cuda` (PyTorch CUDA) / `cpu` (ONNX Runtime CPU AVX2) / `generic` (default; auto-selects an NVIDIA/AMD/Intel GPU provider and falls back to CPU; `onnx` is an alias) |
+| `--gpus` | Multi-GPU inference: comma-separated GPU ids (e.g. `0,1`) or `all`; single GPU by default |
 | `--engine` | `python` (default, reliable) / `cpp` (faster once `_gomoku_cpp` is built) |
 | `--rule` | `free` (default) / `renju` (forbidden moves for black) |
 | `--root-noise` | Root Dirichlet noise strength (0 for analysis) |

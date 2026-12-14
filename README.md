@@ -20,7 +20,7 @@ An AlphaZero-style self-play training and inference system for 15×15 Gomoku and
 - Gomocup 打包与编译脚本
 - 训练数据（自对弈 shard、SGF、合并数据集，约 3 GB）与训练日志
 - 对局 / 匹配（match）脚本、对局结果与棋谱
-- 专用推理后端（OpenVINO / NPU / DirectML / TensorRT 等），现在只保留 CUDA、CPU 和通用后端
+- 专用推理后端（TensorRT、NPU 等）不再提供；推理后端只保留 CUDA、CPU 与通用后端（通用后端会自适应 NVIDIA / AMD / Intel 显卡）
 
 ### 目录结构
 
@@ -60,8 +60,11 @@ sakura-b<块数>c<通道>-<架构标签>-s<优化步数>-d<累计样本数>.pt
 | `--backend` | 实现 | 依赖 | 说明 |
 |---|---|---|---|
 | `cuda` | PyTorch + CUDA | 带 CUDA 的 `torch` | 强制使用 CUDA；无 CUDA 时报错 |
-| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | 首次会导出 ONNX（缓存到 `runs/onnx/`） |
-| `generic` | PyTorch 自动选择设备 | `torch` | 默认；有 CUDA 用 CUDA，否则 CPU（通用后端） |
+| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | 仅 CPU；首次导出 ONNX（缓存到 `runs/onnx/`） |
+| `generic` | 跨厂商 GPU 后端，自动回落 | `onnxruntime`（CPU 版或对应显卡的 GPU 版）+ `torch`；`openvino` 可选 | 默认。依次尝试：ONNX Runtime GPU provider（CUDA/NVIDIA → ROCm/AMD → DirectML/Windows → OpenVINO EP/Intel）→ 原生 OpenVINO GPU（Intel，OpenCL）→ PyTorch CUDA → ONNX Runtime CPU |
+| `onnx` | `generic` 的别名 | — | 兼容旧命令 |
+
+多卡推理：`--gpus 0,1`（逗号分隔的卡号）或 `--gpus all`。`cuda` 与 `generic` 后端的 PyTorch / ONNX Runtime 路径会把每次评估的 batch 分到多张卡并行；不传时使用单卡。
 
 ```bash
 python -m pip install -r requirements.txt
@@ -71,6 +74,8 @@ bash scripts/build_cpp.sh
 pwsh -File scripts/build_cpp.ps1
 ```
 
+GPU 版 ONNX Runtime 按显卡选装（替代 `onnxruntime`）：NVIDIA 用 `onnxruntime-gpu`；Windows 任意 DX12 显卡用 `onnxruntime-directml`；AMD ROCm 用对应的 ROCm 版 ONNX Runtime；Intel GPU 可装 `onnxruntime-openvino`，或安装 `openvino` 使用原生 GPU 回落。不安装 GPU 版时 `generic` 会回落到 CPU。
+
 编译成功后会生成 `python/gomoku/_gomoku_cpp.<平台扩展名>`（C++ MCTS）。不编译时可以用 `--engine python`，但速度慢很多。
 
 ### 快速上手：推理
@@ -78,9 +83,13 @@ pwsh -File scripts/build_cpp.ps1
 #### 方式一：GTP 命令行
 
 ```bash
-# 通用后端（自动 CUDA/CPU）
+# 通用后端（自动选择 NVIDIA/AMD/Intel GPU，回落到 CPU）
 python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
     --backend generic --engine cpp --rule renju --sims 800
+
+# 多卡推理
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --gpus 0,1 --engine cpp --rule renju --sims 800
 
 # 也可以用 cuda 或 cpu 后端
 python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
@@ -92,7 +101,8 @@ python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
 常用参数：
 
 - `--weights FILE`：根目录下的 `.pt` 文件；权重自带架构信息，无需指定网络配置
-- `--backend {cuda,cpu,generic}`：推理后端（见上表）
+- `--backend {cuda,cpu,generic,onnx}`：推理后端（见上表；`onnx` 是 `generic` 的别名）
+- `--gpus 0,1`（或 `all`）：多卡推理；不传则自动选择单卡
 - `--engine {cpp,python}`：搜索实现；编译了 `_gomoku_cpp` 后建议 `cpp`
 - `--rule {free,renju}`：规则；`free` 无禁手，`renju` 有禁手（仅黑棋长连/四四/三三禁手）
 - `--sims N`：每步访问数；`--time T`：每步时间预算（>0 时按时间）
@@ -207,7 +217,7 @@ The following are intentionally removed / not uploaded:
 - Gomocup build / packaging scripts
 - Training data (self-play shards, SGFs, consolidated datasets, ~3 GB) and training logs
 - Match scripts, match results, and game records
-- Specialized inference backends (OpenVINO / NPU / DirectML / TensorRT, etc.). Only CUDA, CPU, and the generic backend are provided.
+- Specialized inference backends (TensorRT, NPU, etc.) are no longer provided. Only CUDA, CPU, and the generic backend are available (the generic backend adapts to NVIDIA / AMD / Intel GPUs).
 
 ### Repository layout
 
@@ -247,8 +257,11 @@ Requires Python 3.9+ and PyTorch. Backend options:
 | `--backend` | Implementation | Dependency | Notes |
 |---|---|---|---|
 | `cuda` | PyTorch + CUDA | CUDA-enabled `torch` | Forces CUDA; raises an error when unavailable |
-| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | Exports ONNX once (cached under `runs/onnx/`) |
-| `generic` | PyTorch auto device | `torch` | Default; CUDA when available, otherwise CPU |
+| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | CPU only; exports ONNX once (cached under `runs/onnx/`) |
+| `generic` | Vendor-agnostic GPU backend with automatic fallback | `onnxruntime` (CPU or a GPU build) + `torch`; optional `openvino` | Default. Tries in order: ONNX Runtime GPU provider (CUDA/NVIDIA → ROCm/AMD → DirectML/Windows → OpenVINO EP/Intel) → native OpenVINO GPU (Intel, OpenCL) → PyTorch CUDA → ONNX Runtime CPU |
+| `onnx` | Alias of `generic` | — | For legacy commands |
+
+Multi-GPU inference: `--gpus 0,1` (comma-separated device ids) or `--gpus all`. The PyTorch / ONNX Runtime paths of the `cuda` and `generic` backends split each evaluation batch across the listed GPUs. Without `--gpus` a single GPU is used.
 
 ```bash
 python -m pip install -r requirements.txt
@@ -258,6 +271,8 @@ bash scripts/build_cpp.sh
 pwsh -File scripts/build_cpp.ps1
 ```
 
+Install the GPU build of ONNX Runtime matching your GPU (instead of `onnxruntime`): `onnxruntime-gpu` for NVIDIA, `onnxruntime-directml` for any DirectX 12 GPU on Windows, the ROCm build of ONNX Runtime for AMD, or `onnxruntime-openvino` for Intel GPUs. Alternatively install `openvino` to use the native GPU fallback. Without a GPU build, `generic` falls back to CPU.
+
 This builds `python/gomoku/_gomoku_cpp.<platform-suffix>` (C++ MCTS). Without it you can still use `--engine python`, but it is much slower.
 
 ### Quick start: inference
@@ -265,9 +280,13 @@ This builds `python/gomoku/_gomoku_cpp.<platform-suffix>` (C++ MCTS). Without it
 #### Option 1: GTP command line
 
 ```bash
-# Generic backend (CUDA when available, else CPU)
+# Generic backend (auto-selects an NVIDIA/AMD/Intel GPU, falls back to CPU)
 python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
     --backend generic --engine cpp --rule renju --sims 800
+
+# Multi-GPU inference
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --gpus 0,1 --engine cpp --rule renju --sims 800
 
 # cuda or cpu backends
 python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
@@ -279,7 +298,8 @@ python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
 Common options:
 
 - `--weights FILE`: weight file (architecture is inferred from the weight)
-- `--backend {cuda,cpu,generic}`: inference backend (table above)
+- `--backend {cuda,cpu,generic,onnx}`: inference backend (table above; `onnx` is an alias of `generic`)
+- `--gpus 0,1` (or `all`): multi-GPU inference; without it a single GPU is selected automatically
 - `--engine {cpp,python}`: search implementation; `cpp` is recommended after building `_gomoku_cpp`
 - `--rule {free,renju}`: game rule; `renju` forbids overline / double-four / double-three for black
 - `--sims N`: visits per move; `--time T`: time budget per move (when > 0)

@@ -41,7 +41,7 @@ genmove W
 | 棋盘宽度 / 高度 | **15 / 15**（重要，默认 19 会导致选点错位或报错） |
 | 规则 | 需要禁手时加 `--rule renju`，否则使用默认 `free` |
 
-> 后端选择：`--backend cuda`（PyTorch CUDA）、`--backend cpu`（ONNX Runtime CPU AVX2，需要 `onnxruntime`）、`--backend generic`（PyTorch 自动设备，默认）。不再提供 OpenVINO / NPU / TensorRT 后端。
+> 后端选择：`--backend cuda`（PyTorch CUDA）、`--backend cpu`（ONNX Runtime CPU AVX2，需要 `onnxruntime`）、`--backend generic`（默认，自动选择 NVIDIA/AMD/Intel GPU 的 ONNX Runtime GPU provider，或原生 OpenVINO GPU，最后回落到 CPU；`onnx` 是其别名）。多卡机器可加 `--gpus 0,1`。不提供 TensorRT / NPU 后端。
 
 ## English
 
@@ -84,4 +84,4 @@ Open LizzieYzy → **Engine Settings** → add an engine:
 | Board width / height | **15 / 15** (important; the default 19 causes misaligned moves or errors) |
 | Rule | add `--rule renju` for forbidden moves; `free` is the default |
 
-> Backend choice: `--backend cuda` (PyTorch CUDA), `--backend cpu` (ONNX Runtime CPU AVX2, requires `onnxruntime`), `--backend generic` (PyTorch auto device, default). OpenVINO / NPU / TensorRT backends are no longer provided.
+> Backend choice: `--backend cuda` (PyTorch CUDA), `--backend cpu` (ONNX Runtime CPU AVX2, requires `onnxruntime`), `--backend generic` (default; auto-selects an ONNX Runtime GPU provider for NVIDIA/AMD/Intel GPUs, or native OpenVINO GPU, and finally falls back to CPU; `onnx` is an alias). On multi-GPU machines add `--gpus 0,1`. TensorRT / NPU backends are not provided.

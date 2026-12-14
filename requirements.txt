@@ -2,3 +2,8 @@ numpy>=1.24
 torch>=2.1
 pybind11>=2.11
 onnxruntime>=1.17
+onnx>=1.14
+# GPU ONNX Runtime builds (install one instead of onnxruntime, matching your GPU):
+#   NVIDIA: onnxruntime-gpu       Windows / any DX12 GPU: onnxruntime-directml
+#   AMD: ROCm build of ONNX Runtime    Intel: onnxruntime-openvino or `openvino` (native GPU fallback)
+# The `generic` backend auto-detects available providers and falls back to CPU.

@@ -65,7 +65,7 @@ class EngineClient:
     def __init__(self, backend: str = "generic", weights: str = "", root_noise: float = 0.0,
                  rule: str = "free",
                  engine: str = "python", on_info: Optional[Callable[[Dict[str, Any]], None]] = None,
-                 on_log: Optional[Callable[[str], None]] = None):
+                 on_log: Optional[Callable[[str], None]] = None, gpus: str = ""):
         self.on_info = on_info
         self.on_log = on_log
         self._next_id = 1
@@ -83,6 +83,7 @@ class EngineClient:
             "--weights", weights or "", "--backend", backend,
             "--root-noise", str(root_noise), "--engine", engine,
             "--rule", rule if rule in ("free", "renju") else "free",
+            "--gpus", str(gpus),
         ]
 # frozen 版只打包界面，引擎用系统 Python 跑（torch / onnxruntime 装在系统环境里）
         cmd = [find_python(), "-u", server] + extra

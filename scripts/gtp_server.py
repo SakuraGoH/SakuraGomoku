@@ -74,7 +74,7 @@ class Engine:
 
     def __init__(self, cfg: Config, weights: str, backend: str, sims: int, device: str,
                  use_python: bool = True, root_noise: float = -1.0, rule: str = "free",
-                 time_budget: float = 0.0):
+                 time_budget: float = 0.0, gpus: str = ""):
         import torch
 
         from gomoku.model import build_model
@@ -94,6 +94,7 @@ class Engine:
         cfg.search.root_floor_topk = max(int(cfg.search.root_floor_topk), 12)
         self._noised_ply = -1
         self.weight_path = weights
+        self.gpus = gpus
         self.rule = getattr(self, "rule", "free")
         # 权重里没存架构时，从 state_dict 反推（支持任意宽度/块数的权重）
         if weights and os.path.isfile(weights):
@@ -133,7 +134,8 @@ class Engine:
         from gomoku.evaluator import build_evaluator
 
         ev, label = build_evaluator(model, backend, device,
-                                    weight_path=self.weight_path, cfg=self.cfg)
+                                    weight_path=self.weight_path, cfg=self.cfg,
+                                    gpus=self.gpus)
         self.backend_label = label
         return ev
 
@@ -373,8 +375,12 @@ def main() -> int:
     ap.add_argument("--weights", default="",
                     help="权重文件路径；留空或写 latest / 目录 = 自动选目录里最新的 .pt")
     ap.add_argument("--config", default="")
-    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic"),
-                    help="cuda = PyTorch CUDA；cpu = ONNX Runtime CPU(AVX2)；generic = PyTorch 自动设备")
+    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic", "onnx"),
+                    help="cuda = PyTorch CUDA；cpu = ONNX Runtime CPU(AVX2)；"
+                         "generic = 自动选择 ONNX Runtime GPU provider（NVIDIA/AMD/Intel）与 CPU 回落；"
+                         "onnx = generic 的别名")
+    ap.add_argument("--gpus", default="",
+                    help="多卡推理：逗号分隔的 GPU 编号（如 0,1）或 all；默认自动选择单卡")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--sims", type=int, default=800)
     ap.add_argument("--time", type=float, default=0.0,
@@ -416,7 +422,7 @@ def main() -> int:
             state["engine"] = Engine(cfg, weights_path, args.backend, args.sims, args.device,
                                      use_python=(args.engine == "python"),
                                      root_noise=args.root_noise, rule=args.rule,
-                                     time_budget=args.time)
+                                     time_budget=args.time, gpus=args.gpus)
             print("SakuraGomoku GTP engine ready", file=sys.stderr)
         except Exception as exc:  # noqa: BLE001
             print(f"SakuraGomoku GTP engine load failed: {exc!r}", file=sys.stderr)

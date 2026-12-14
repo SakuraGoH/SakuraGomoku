@@ -39,8 +39,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", default="")
     ap.add_argument("--config", default="")
-    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic"),
-                    help="cuda / cpu / generic")
+    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic", "onnx"),
+                    help="cuda / cpu / generic（onnx 为 generic 别名）")
+    ap.add_argument("--gpus", default="",
+                    help="多卡推理：逗号分隔的 GPU 编号（如 0,1）或 all；默认自动选择单卡")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--root-noise", type=float, default=0.0,
                     help="根节点噪声（分析用默认 0；自对弈/探索才需要 >0）")
@@ -66,7 +68,7 @@ def main(argv=None) -> int:
 
         eng = Engine(cfg, args.weights, args.backend, args.device,
                      root_noise=args.root_noise, use_cpp=(args.engine == "cpp"),
-                     rule=args.rule)
+                     rule=args.rule, gpus=args.gpus)
     except Exception as exc:  # noqa: BLE001
         err = f"{exc!r}"
         traceback.print_exc(file=sys.stderr)
@@ -164,7 +166,8 @@ def main(argv=None) -> int:
                                  backend or args.backend, args.device,
                                  root_noise=args.root_noise,
                                  use_cpp=(args.engine == "cpp"),
-                                 rule=str(rule or getattr(eng, "rule", "free")))
+                                 rule=str(rule or getattr(eng, "rule", "free")),
+                                 gpus=args.gpus)
                     for mv in moves:
                         eng.play(mv)
                     reply(rid, True, {"backend": eng.backend_label,
