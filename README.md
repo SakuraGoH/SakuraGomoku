@@ -78,6 +78,18 @@ GPU 版 ONNX Runtime 按显卡选装（替代 `onnxruntime`）：NVIDIA 用 `onn
 
 编译成功后会生成 `python/gomoku/_gomoku_cpp.<平台扩展名>`（C++ MCTS）。不编译时可以用 `--engine python`，但速度慢很多。
 
+### 依赖与注意事项
+
+- `onnxruntime`（推理运行时）与 `onnx`（`torch.onnx.export` 需要的 Python 包）是两个不同的依赖；`requirements.txt` 默认两者都会安装。训练入口（`scripts/train.py`）本身只依赖 `torch` / `numpy` / `pybind11`，不经过推理后端，不需要 `onnxruntime` / `onnx`。
+- 各显卡的 ONNX Runtime GPU 包（`onnxruntime-gpu` / `onnxruntime-directml` / ROCm 版 / `onnxruntime-openvino`）与 `onnxruntime` 使用同一个 Python 模块名，**只能安装其中一个**。
+- 没有安装 `onnxruntime` 时：
+  - `--backend cuda` 仍可用（只依赖 PyTorch + CUDA）；
+  - `--backend cpu` 不可用（该后端必须使用 ONNX Runtime CPU）；
+  - `--backend generic` 会跳过 ONNX Runtime 路径：有 `openvino` 和 `onnx` 时尝试原生 OpenVINO GPU；有 CUDA/ROCm 版 PyTorch 时回落到 PyTorch GPU；都不满足则失败。**目前 generic 没有“最后回落到 PyTorch CPU”这一级**，纯 CPU 且只有 torch 的机器请安装 `onnxruntime`（以及 `onnx`）。
+- 缺少 `onnx` 包时：ONNX 导出会失败，ONNX GPU / ONNX CPU 以及依赖导出文件的 OpenVINO 原生回落都不可用；此时只有 PyTorch CUDA（`--backend cuda`，或 `generic` 的 PyTorch 回落）能工作。
+- 多卡推理的 `--gpus` 逻辑已实现（每卡一份 PyTorch 模型副本 / 一个 ONNX session，按 batch 拆分并行），但当前开发环境只有单卡，**真正多卡的吞吐尚未实测**；原生 OpenVINO 回落只使用单个 GPU 设备。
+- 不提供 TensorRT / NPU 后端。
+
 ### 快速上手：推理
 
 #### 方式一：GTP 命令行
@@ -274,6 +286,18 @@ pwsh -File scripts/build_cpp.ps1
 Install the GPU build of ONNX Runtime matching your GPU (instead of `onnxruntime`): `onnxruntime-gpu` for NVIDIA, `onnxruntime-directml` for any DirectX 12 GPU on Windows, the ROCm build of ONNX Runtime for AMD, or `onnxruntime-openvino` for Intel GPUs. Alternatively install `openvino` to use the native GPU fallback. Without a GPU build, `generic` falls back to CPU. The Python package `onnx` (listed in `requirements.txt`) is required for ONNX export.
 
 This builds `python/gomoku/_gomoku_cpp.<platform-suffix>` (C++ MCTS). Without it you can still use `--engine python`, but it is much slower.
+
+### Dependencies and caveats
+
+- `onnxruntime` (the inference runtime) and `onnx` (the Python package required by `torch.onnx.export`) are different dependencies; `requirements.txt` installs both by default. The training entry (`scripts/train.py`) only needs `torch` / `numpy` / `pybind11` and does not go through the inference backends, so it does not need `onnxruntime` / `onnx`.
+- The GPU builds of ONNX Runtime (`onnxruntime-gpu` / `onnxruntime-directml` / the ROCm build / `onnxruntime-openvino`) share the same Python module name as `onnxruntime`; install **only one** of them.
+- Without `onnxruntime`:
+  - `--backend cuda` still works (it only depends on PyTorch + CUDA);
+  - `--backend cpu` does not work (it requires ONNX Runtime CPU);
+  - `--backend generic` skips the ONNX Runtime paths: it tries the native OpenVINO GPU when both `openvino` and `onnx` are installed, then falls back to PyTorch GPU when torch CUDA/ROCm is available, and fails otherwise. **There is currently no final PyTorch CPU fallback in generic**, so on a CPU-only machine with just torch, install `onnxruntime` (and `onnx`).
+- Without the `onnx` package: ONNX export fails, so both ONNX GPU / ONNX CPU and the native OpenVINO fallback (which needs the exported ONNX file) are unavailable; only PyTorch CUDA (`--backend cuda`, or the PyTorch fallback inside `generic`) can work.
+- Multi-GPU `--gpus` logic is implemented (one PyTorch model replica / ONNX session per GPU, with the evaluation batch split across them), but the current development environment has a single GPU, so **actual multi-GPU throughput has not been benchmarked**; the native OpenVINO fallback uses a single GPU device.
+- TensorRT / NPU backends are not provided.
 
 ### Quick start: inference
 
