@@ -74,7 +74,7 @@ bash scripts/build_cpp.sh
 pwsh -File scripts/build_cpp.ps1
 ```
 
-GPU 版 ONNX Runtime 按显卡选装（替代 `onnxruntime`）：NVIDIA 用 `onnxruntime-gpu`；Windows 任意 DX12 显卡用 `onnxruntime-directml`；AMD ROCm 用对应的 ROCm 版 ONNX Runtime；Intel GPU 可装 `onnxruntime-openvino`，或安装 `openvino` 使用原生 GPU 回落。不安装 GPU 版时 `generic` 会回落到 CPU。
+GPU 版 ONNX Runtime 按显卡选装（替代 `onnxruntime`）：NVIDIA 用 `onnxruntime-gpu`；Windows 任意 DX12 显卡用 `onnxruntime-directml`；AMD ROCm 用对应的 ROCm 版 ONNX Runtime；Intel GPU 可装 `onnxruntime-openvino`，或安装 `openvino` 使用原生 GPU 回落。不安装 GPU 版时 `generic` 会回落到 CPU。导出 ONNX 需要 Python 包 `onnx`（已列在 `requirements.txt`）。
 
 编译成功后会生成 `python/gomoku/_gomoku_cpp.<平台扩展名>`（C++ MCTS）。不编译时可以用 `--engine python`，但速度慢很多。
 
@@ -271,7 +271,7 @@ bash scripts/build_cpp.sh
 pwsh -File scripts/build_cpp.ps1
 ```
 
-Install the GPU build of ONNX Runtime matching your GPU (instead of `onnxruntime`): `onnxruntime-gpu` for NVIDIA, `onnxruntime-directml` for any DirectX 12 GPU on Windows, the ROCm build of ONNX Runtime for AMD, or `onnxruntime-openvino` for Intel GPUs. Alternatively install `openvino` to use the native GPU fallback. Without a GPU build, `generic` falls back to CPU.
+Install the GPU build of ONNX Runtime matching your GPU (instead of `onnxruntime`): `onnxruntime-gpu` for NVIDIA, `onnxruntime-directml` for any DirectX 12 GPU on Windows, the ROCm build of ONNX Runtime for AMD, or `onnxruntime-openvino` for Intel GPUs. Alternatively install `openvino` to use the native GPU fallback. Without a GPU build, `generic` falls back to CPU. The Python package `onnx` (listed in `requirements.txt`) is required for ONNX export.
 
 This builds `python/gomoku/_gomoku_cpp.<platform-suffix>` (C++ MCTS). Without it you can still use `--engine python`, but it is much slower.
 
