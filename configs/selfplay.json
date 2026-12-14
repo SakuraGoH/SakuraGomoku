@@ -1,0 +1,42 @@
+{
+  "search": {
+    "c_puct": 1.5,
+    "c_puct_root": 1.5,
+    "root_bonus": 0.02,
+    "root_visit_floor": 2,
+    "root_floor_topk": 8,
+    "fpu_reduction": 0.2,
+    "dirichlet_alpha": 0.03,
+    "dirichlet_eps": 0.25,
+    "prune_forced": true,
+    "tt_enabled": true,
+    "tt_max_entries": 1500000,
+    "tt_min_visits": 2,
+    "virtual_loss": 1.0,
+    "fast_sims": 48,
+    "full_sims": 256,
+    "full_ratio": 0.25,
+    "leaves_per_game": 16,
+    "graph_search": true,
+    "symmetry_prune": true,
+    "symmetry_ply_limit": 6,
+    "temp_init": 1.0,
+    "temp_moves": 12,
+    "temp_final": 0.02,
+    "bad_move_prob": 0.01,
+    "bad_move_window": 0.1,
+    "max_plies": 225
+  },
+  "selfplay": {
+    "fork_ratio": 0.2,
+    "fork_min_ply": 10,
+    "fork_max_ply": 60,
+    "fork_max_abs_value": 0.25,
+    "fork_candidates": 8,
+    "concurrent_games": 64,
+    "max_plies": 225,
+    "sgf_dirname": "sgf",
+    "shard_dirname": "shards",
+    "threads": 0
+  }
+}

@@ -1,0 +1,382 @@
+# SakuraGomoku
+
+15×15 五子棋（Gomoku / 连珠 Renju）AlphaZero 风格自对弈训练与推理系统：**搜索用 C++，网络与训练用 PyTorch**。
+
+An AlphaZero-style self-play training and inference system for 15×15 Gomoku and Renju: **C++ search, PyTorch network and training**.
+
+> 本仓库只包含推理代码、训练代码、三份最新权重与相关文档。  
+> This repository only ships inference code, training code, the three latest weights, and documentation.
+
+---
+
+## 中文
+
+### 不包含的内容
+
+以下部分已经移除或未上传，避免仓库臃肿：
+
+- 图形界面（Tkinter GUI）
+- Botzone 单文件机器人
+- Gomocup 打包与编译脚本
+- 训练数据（自对弈 shard、SGF、合并数据集，约 3 GB）与训练日志
+- 对局 / 匹配（match）脚本、对局结果与棋谱
+- 专用推理后端（OpenVINO / NPU / DirectML / TensorRT 等），现在只保留 CUDA、CPU 和通用后端
+
+### 目录结构
+
+```
+cpp/src/                  C++17 搜索内核（棋盘、MCTS、禁手判定、pybind11 绑定）
+python/gomoku/            网络、特征、训练、自对弈、回放缓冲、gate、引擎
+scripts/                  GTP / JSON-Lines 推理服务器、训练入口、编译脚本
+configs/                  网络架构（arch*.toml）与训练/自对弈/gate 配置
+tests/                    单元测试
+docs/                     设计、Lizzie 接入、引擎协议（中英双语）
+*.pt                      根目录下的三份最新权重
+```
+
+### 权重
+
+| 文件 | 架构 | 最新 step | 累计样本（step × batch） |
+|---|---|---:|---:|
+| `sakura-b12c128-cnn-s33148-d16971776.pt` | b12c128（12 个瓶颈块 × 128 通道） | 33,148 | 16,971,776（batch 512） |
+| `sakura-b12c256-cnn-s80000-d81920000.pt` | b12c256（12 个瓶颈块 × 256 通道） | 80,000 | 81,920,000（batch 1024） |
+| `sakura-b8c256-cna-s60000-d61440000.pt` | b8c256 CNA（6 ConvNeXt + 2 Axial，256 通道） | 60,000 | 61,440,000（batch 1024） |
+
+权重命名规则（`python/gomoku/naming.py`）：
+
+```
+sakura-b<块数>c<通道>-<架构标签>-s<优化步数>-d<累计样本数>.pt
+```
+
+架构标签：`cnn` = 纯卷积残差网络；`cna` = ConvNeXt + Axial 注意力。  
+权重文件同时保存 `free`（无禁手）与 `renju`（有禁手）两个规则头，推理时用 `--rule {free,renju}` 选择；文件中的 `global_step` 用于命名。`sakura-b8c256-cna-s60000...` 中 renju 头为 step 60,000、free 头为 step 58,000。
+
+> 训练历史、规则修复记录见下文「训练历史」。权重可直接用于推理；训练默认从随机初始化开始，不会自动加载根目录权重。
+
+### 安装
+
+需要 Python 3.9+、PyTorch；推理后端说明：
+
+| `--backend` | 实现 | 依赖 | 说明 |
+|---|---|---|---|
+| `cuda` | PyTorch + CUDA | 带 CUDA 的 `torch` | 强制使用 CUDA；无 CUDA 时报错 |
+| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | 首次会导出 ONNX（缓存到 `runs/onnx/`） |
+| `generic` | PyTorch 自动选择设备 | `torch` | 默认；有 CUDA 用 CUDA，否则 CPU（通用后端） |
+
+```bash
+python -m pip install -r requirements.txt
+# Linux / macOS
+bash scripts/build_cpp.sh
+# Windows (PowerShell, 需要 MSVC)
+pwsh -File scripts/build_cpp.ps1
+```
+
+编译成功后会生成 `python/gomoku/_gomoku_cpp.<平台扩展名>`（C++ MCTS）。不编译时可以用 `--engine python`，但速度慢很多。
+
+### 快速上手：推理
+
+#### 方式一：GTP 命令行
+
+```bash
+# 通用后端（自动 CUDA/CPU）
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --engine cpp --rule renju --sims 800
+
+# 也可以用 cuda 或 cpu 后端
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend cuda --engine cpp --rule free --sims 800
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend cpu --engine cpp --rule renju --sims 800
+```
+
+常用参数：
+
+- `--weights FILE`：根目录下的 `.pt` 文件；权重自带架构信息，无需指定网络配置
+- `--backend {cuda,cpu,generic}`：推理后端（见上表）
+- `--engine {cpp,python}`：搜索实现；编译了 `_gomoku_cpp` 后建议 `cpp`
+- `--rule {free,renju}`：规则；`free` 无禁手，`renju` 有禁手（仅黑棋长连/四四/三三禁手）
+- `--sims N`：每步访问数；`--time T`：每步时间预算（>0 时按时间）
+
+最小 GTP 交互：
+
+```
+protocol_version
+boardsize 15
+clear_board
+genmove B
+```
+
+Lizzie / LizzieYzy 接入见 [docs/LIZZIE.md](docs/LIZZIE.md)。
+
+#### 方式二：JSON-Lines 引擎服务器
+
+供外部界面或脚本通过 stdio 通信：
+
+```bash
+python scripts/engine_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --rule renju --engine cpp
+```
+
+协议见 [docs/PROTOCOL.md](docs/PROTOCOL.md)。
+
+### 快速上手：训练
+
+训练需要 C++ 扩展（自对弈使用 `_gomoku_cpp`），建议使用带 CUDA 的 GPU。
+
+```bash
+# 前台运行，逐轮打印进度
+python scripts/train.py --run runs/main
+
+# 或使用封装脚本（Linux）
+bash scripts/start_train.sh
+
+# 没有 GPU 时可以显式指定 CPU（会慢很多）
+python scripts/train.py --run runs/main --device cpu
+```
+
+训练流程：自对弈（free / renju 按 `run.rule_mix` 混合）→ 写 SGF / shard → 训练 → 保存 checkpoint → 导出候选权重 → gate 晋升 → 下一轮。  
+输出目录 `runs/<name>/`：
+
+```
+models/       已晋升/当前最强权重（gen_*.pt 或 sakura-*.pt）
+test/         待 gate 的候选权重
+rejected/     未通过 gate 的权重
+checkpoints/  latest.pt、run_state.json（完整训练状态，每轮覆盖）
+data/sgf, data/shards, data/gate_sgf   自对弈与 gate 数据
+logs/         训练 / gate 日志
+status.json   最近一轮状态
+```
+
+默认配置（`configs/selfplay.json`、`configs/gate.json`、`configs/train.json` 已恢复为代码默认值）：
+
+- 自对弈：256 局/轮，64 并发，fast 48 / full 256 sims，full_ratio 0.25，fork_ratio 0.2
+- 训练：batch 512，10 epochs/轮，最多 6000 step/轮，AdamW + warmup/cosine，bf16
+- gate：200 局，胜 100 局晋升，80 sims
+- 数据窗口 250,000 行，行最大复用 200，`rule_mix=0.5`
+- 默认网络：`configs/arch_b8c256_cna.toml`（当前主架构）
+
+切换网络架构：修改 `configs/train.json` 的 `model.arch_file`：
+
+- `configs/arch.toml` → b12c128 CNN
+- `configs/arch_b12c256.toml` → b12c256 CNN
+- `configs/arch_b8c256_cna.toml` → b8c256 CNA（默认）
+
+常用临时覆盖：`--games`、`--concurrent`、`--fast-sims`、`--full-sims`、`--batch-size`、`--gate-games`、`--gate-sims`、`--gate-threshold`、`--iterations`、`--device`。  
+继续训练：再次运行同一命令即可，会从 `checkpoints/latest.pt` 和 `run_state.json` 恢复。
+
+### 训练历史
+
+时间均为 2026 年（北京时间）。历史训练使用过比仓库默认更大的规模：约 4608 局/轮、256 并发、batch 1024、fast 100–200 / full 600–800 sims、gate 400 局 @400 sims、数据窗口 250 万行；仓库默认值已调回较轻量的配置。
+
+| 阶段 | 时间 | 架构 | 里程碑 |
+|---|---|---|---|
+| 1 | ≤ 12-11 | b12c128 CNN（12×128，batch 512） | 早期纯卷积网络；最新权重 step 33,148 |
+| 2 | 12-11 → 12-13 | b12c256 CNN（12×256，batch 1024） | 替换 b12c128；最新权重 step 80,000（gen 58） |
+| 3 | 12-13 → 现在 | b8c256 CNA（6 ConvNeXt + 2 Axial，batch 1024） | 当前主架构；free 头 step 58,000、renju 头 step 60,000 |
+
+- 2026-12-13：b8c256 CNA 开始训练；初始权重由 free/renju 合并权重初始化（`cna_mix`），之后继续自对弈训练并逐代 gate 晋升。
+- 2026-12-14：修复 renju 禁手判定。旧实现会把合法的「四三」误判为三三，并影响黑棋候选剪枝；现已改用标准 `ForbiddenPointFinder` 实现（长连/四四/三三；成五优先），并修复了必胜/必应剪枝把禁手点当威胁的问题。修复前的 renju 自对弈数据已归档（`runs/main/data/shards_renju_pre_fix`），修复后从 s54000 继续训练，新的 renju 数据重新生成；free 训练不受影响。之后晋升了 free s58000 与 renju s60000。
+- 训练停止时（2026-12-15）：`checkpoints/latest.pt` 为 step 64,000 / iteration 162，但尚未通过 gate，未导出为新权重；当前发布的 renju 最新权重仍为 s60000。
+- 2026-12-15：与 KataGomo（官方 b24c256h8tflrs 权重，renju）进行同访问量测试，双方每步 1000 次访问（每手清空树后重放，确保都是全新的 1000 次模拟）、384 局，当前权重 48:336（12.5%，执黑 25.0%、执白 0.0%）。这说明修复后的 renju 权重仍需继续训练（白棋尤其需要补四三防守经验）。
+
+### 测试
+
+```bash
+python tests/test_cpp.py
+python tests/test_forbidden.py
+python tests/test_data.py
+python tests/test_model_trainer.py
+python tests/test_buffer_window.py
+python tests/test_sgf_collection.py
+```
+
+### 许可
+
+MIT，见 [LICENSE](LICENSE)。
+
+---
+
+## English
+
+### What is NOT included
+
+The following are intentionally removed / not uploaded:
+
+- Tkinter GUI
+- Botzone single-file bot
+- Gomocup build / packaging scripts
+- Training data (self-play shards, SGFs, consolidated datasets, ~3 GB) and training logs
+- Match scripts, match results, and game records
+- Specialized inference backends (OpenVINO / NPU / DirectML / TensorRT, etc.). Only CUDA, CPU, and the generic backend are provided.
+
+### Repository layout
+
+```
+cpp/src/                  C++17 search core (board, MCTS, forbidden moves, pybind11)
+python/gomoku/            networks, features, training, self-play, replay, gate, engines
+scripts/                  GTP / JSON-Lines inference servers, training entry, build scripts
+configs/                  network architectures (arch*.toml) and train/selfplay/gate configs
+tests/                    unit tests
+docs/                     design, Lizzie integration, engine protocol (bilingual)
+*.pt                      the three latest weights at the repository root
+```
+
+### Weights
+
+| File | Architecture | Latest step | Training samples (step × batch) |
+|---|---|---:|---:|
+| `sakura-b12c128-cnn-s33148-d16971776.pt` | b12c128 (12 bottleneck blocks × 128 ch) | 33,148 | 16,971,776 (batch 512) |
+| `sakura-b12c256-cnn-s80000-d81920000.pt` | b12c256 (12 bottleneck blocks × 256 ch) | 80,000 | 81,920,000 (batch 1024) |
+| `sakura-b8c256-cna-s60000-d61440000.pt` | b8c256 CNA (6 ConvNeXt + 2 Axial, 256 ch) | 60,000 | 61,440,000 (batch 1024) |
+
+Naming rule (`python/gomoku/naming.py`):
+
+```
+sakura-b<blocks>c<channels>-<arch-tag>-s<global_step>-d<samples>.pt
+```
+
+Architecture tags: `cnn` = pure convolutional residual network; `cna` = ConvNeXt + Axial attention.  
+Each weight stores both a `free` (no forbidden moves) and a `renju` (forbidden moves for black) head; choose with `--rule {free,renju}`. The `global_step` stored in the file is used for naming. In `sakura-b8c256-cna-s60000-d61440000.pt`, the renju head is at step 60,000 and the free head at step 58,000.
+
+> Training history and the rule fix are documented below. The weights can be used directly for inference. Training starts from random initialization by default and does not automatically load the weights at the repository root.
+
+### Installation
+
+Requires Python 3.9+ and PyTorch. Backend options:
+
+| `--backend` | Implementation | Dependency | Notes |
+|---|---|---|---|
+| `cuda` | PyTorch + CUDA | CUDA-enabled `torch` | Forces CUDA; raises an error when unavailable |
+| `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | Exports ONNX once (cached under `runs/onnx/`) |
+| `generic` | PyTorch auto device | `torch` | Default; CUDA when available, otherwise CPU |
+
+```bash
+python -m pip install -r requirements.txt
+# Linux / macOS
+bash scripts/build_cpp.sh
+# Windows (PowerShell, MSVC required)
+pwsh -File scripts/build_cpp.ps1
+```
+
+This builds `python/gomoku/_gomoku_cpp.<platform-suffix>` (C++ MCTS). Without it you can still use `--engine python`, but it is much slower.
+
+### Quick start: inference
+
+#### Option 1: GTP command line
+
+```bash
+# Generic backend (CUDA when available, else CPU)
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --engine cpp --rule renju --sims 800
+
+# cuda or cpu backends
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend cuda --engine cpp --rule free --sims 800
+python scripts/gtp_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend cpu --engine cpp --rule renju --sims 800
+```
+
+Common options:
+
+- `--weights FILE`: weight file (architecture is inferred from the weight)
+- `--backend {cuda,cpu,generic}`: inference backend (table above)
+- `--engine {cpp,python}`: search implementation; `cpp` is recommended after building `_gomoku_cpp`
+- `--rule {free,renju}`: game rule; `renju` forbids overline / double-four / double-three for black
+- `--sims N`: visits per move; `--time T`: time budget per move (when > 0)
+
+Minimal GTP session:
+
+```
+protocol_version
+boardsize 15
+clear_board
+genmove B
+```
+
+Lizzie / LizzieYzy setup: see [docs/LIZZIE.md](docs/LIZZIE.md).
+
+#### Option 2: JSON-Lines engine server
+
+For external UIs / scripts over stdio:
+
+```bash
+python scripts/engine_server.py --weights sakura-b8c256-cna-s60000-d61440000.pt \
+    --backend generic --rule renju --engine cpp
+```
+
+Protocol: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+### Quick start: training
+
+Training needs the C++ extension (self-play uses `_gomoku_cpp`). A CUDA GPU is strongly recommended.
+
+```bash
+# Foreground; prints per-round progress
+python scripts/train.py --run runs/main
+
+# or the wrapper (Linux)
+bash scripts/start_train.sh
+
+# CPU-only (much slower)
+python scripts/train.py --run runs/main --device cpu
+```
+
+Loop: self-play (free / renju mixed according to `run.rule_mix`) → write SGF / shards → train → checkpoint → export candidate → gate → next iteration.  
+Output directory `runs/<name>/`:
+
+```
+models/       promoted / current-best weights (gen_*.pt or sakura-*.pt)
+test/         candidate weights waiting for gate
+rejected/     weights that failed the gate
+checkpoints/  latest.pt, run_state.json (full training state, overwritten each iteration)
+data/sgf, data/shards, data/gate_sgf   self-play and gate data
+logs/         training / gate logs
+status.json   latest iteration status
+```
+
+Default configs (`configs/selfplay.json`, `configs/gate.json`, `configs/train.json` are reset to the code defaults):
+
+- Self-play: 256 games/iter, 64 concurrent games, fast 48 / full 256 sims, full_ratio 0.25, fork_ratio 0.2
+- Training: batch 512, 10 epochs/iter, at most 6000 steps/iter, AdamW + warmup/cosine, bf16
+- Gate: 200 games, promote with 100 wins, 80 sims
+- Data window 250,000 rows, max 200 reuses per row, `rule_mix=0.5`
+- Default architecture: `configs/arch_b8c256_cna.toml` (current main architecture)
+
+Switch architectures by editing `model.arch_file` in `configs/train.json`:
+
+- `configs/arch.toml` → b12c128 CNN
+- `configs/arch_b12c256.toml` → b12c256 CNN
+- `configs/arch_b8c256_cna.toml` → b8c256 CNA (default)
+
+Frequently used overrides: `--games`, `--concurrent`, `--fast-sims`, `--full-sims`, `--batch-size`, `--gate-games`, `--gate-sims`, `--gate-threshold`, `--iterations`, `--device`.  
+Resume training: run the same command again; it restores from `checkpoints/latest.pt` and `run_state.json`.
+
+### Training history
+
+Dates are in 2026 (UTC+8). Historical training used larger settings than the repository defaults: about 4608 games/iter, 256 concurrent games, batch 1024, fast 100–200 / full 600–800 sims, gate 400 games @400 sims, and a 2.5M-row data window. The repository defaults have been reset to lighter values.
+
+| Stage | Date | Architecture | Milestone |
+|---|---|---|---|
+| 1 | ≤ Dec 11 | b12c128 CNN (12×128, batch 512) | Early pure-CNN network; latest weight at step 33,148 |
+| 2 | Dec 11 → Dec 13 | b12c256 CNN (12×256, batch 1024) | Replaced b12c128; latest weight at step 80,000 (gen 58) |
+| 3 | Dec 13 → now | b8c256 CNA (6 ConvNeXt + 2 Axial, batch 1024) | Current main architecture; free head at step 58,000, renju head at step 60,000 |
+
+- 2026-12-13: b8c256 CNA training started. Initial weights were initialized from a merged free/renju checkpoint (`cna_mix`), then further trained by self-play and promoted through the gate.
+- 2026-12-14: Fixed the renju forbidden-move logic. The old implementation misclassified legal four-three shapes as double-three, which also affected black forced-move pruning. It now uses the standard `ForbiddenPointFinder` (overline / double-four / double-three, with five taking precedence), and forced-win / must-block pruning no longer treats forbidden points as threats. Pre-fix renju self-play data was archived (`runs/main/data/shards_renju_pre_fix`); training resumed from s54000 and regenerated renju data. Free-rule training was unaffected. Later free s58000 and renju s60000 were promoted.
+- At training stop (2026-12-15): `checkpoints/latest.pt` was at step 64,000 / iteration 162 but had not passed the gate, so no new weight was exported; the latest published renju weight remains s60000.
+- 2026-12-15: Equal-visit test against KataGomo (official b24c256h8tflrs weights, renju), 1000 visits per move for both sides (the tree is cleared and the history replayed before every move, so each move is exactly 1000 fresh simulations), 384 games. Current weights scored 48:336 (12.5%; as black 25.0%, as white 0.0%). The renju model still needs further training, especially white-side four-three defense.
+
+### Tests
+
+```bash
+python tests/test_cpp.py
+python tests/test_forbidden.py
+python tests/test_data.py
+python tests/test_model_trainer.py
+python tests/test_buffer_window.py
+python tests/test_sgf_collection.py
+```
+
+### License
+
+MIT — see [LICENSE](LICENSE).

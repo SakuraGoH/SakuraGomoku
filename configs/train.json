@@ -1,0 +1,37 @@
+{
+  "run": {
+    "games_per_iter": 256,
+    "max_reuse_per_row": 200,
+    "min_rows_to_train": 12000,
+    "window_rows": 250000,
+    "iterations": 0,
+    "keep_all_data": true,
+    "rule_mix": 0.5
+  },
+  "model": {
+    "arch": "cnn",
+    "arch_file": "configs/arch_b8c256_cna.toml"
+  },
+  "train": {
+    "batch_size": 512,
+    "epochs_per_iter": 10,
+    "max_steps_per_iter": 6000,
+    "print_every_steps": 50,
+    "lr": 0.001,
+    "min_lr": 0.0001,
+    "warmup_steps": 2000,
+    "total_steps": 500000,
+    "weight_decay": 0.01,
+    "grad_clip": 1.0,
+    "policy_smooth_eps": 0.03,
+    "policy_weight": 1.0,
+    "value_weight": 1.0,
+    "short_value_weight": 0.3,
+    "margin_weight": 0.2,
+    "deep_value_weight": 0.2,
+    "bf16": true,
+    "num_workers": 8,
+    "max_shards": 40,
+    "sample_uniform": true
+  }
+}

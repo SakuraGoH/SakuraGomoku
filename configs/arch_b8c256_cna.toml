@@ -1,0 +1,70 @@
+# =============================================================================
+# SakuraGomoku 网络架构：b8c256 ConvNeXt + Axial（CNA）
+#
+# 8 个块：6 个 ConvNeXt + 2 个 Axial
+#   1-4  ConvNeXt      抓局部棋形（活三/冲四）
+#   5    Axial         行/列注意力，两跳覆盖全盘
+#   6-7  ConvNeXt      把全局信息落回局部组合
+#   8    Axial         输出前的全局整合
+#   gpool 注入在第 4、7 块（补充全局上下文，和原 CNN 架构保持一致的位置感）
+#
+# 参数量约 3.6M（原 b12c256 CNN 是 2.94M），单样本训练成本约 1.5 倍。
+# =============================================================================
+
+board_size = 15
+in_planes = 7
+dropout = 0.1
+deep_value_layer = 4
+
+[stem]
+channels = 256
+kernel = 3
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+gpool = true
+
+[[blocks]]
+type = "axial"
+heads = 8
+ratio = 2.0
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+
+[[blocks]]
+type = "convnext"
+ratio = 2.0
+kernel = 7
+gpool = true
+
+[[blocks]]
+type = "axial"
+heads = 8
+ratio = 2.0
+
+[policy_head]
+channels = 2
+
+[value_head]
+channels = 1
+hidden = 128

@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.pyd
+*.so
+*.onnx
+runs/
+build/
+dist/
+.venv/
+venv/
+.ipynb_checkpoints/
+*.egg-info/

@@ -1,0 +1,11 @@
+{
+  "gate": {
+    "games": 200,
+    "win_threshold": 100,
+    "sims": 80,
+    "random_opening_plies": 8,
+    "temp_moves": 6,
+    "concurrent_games": 64,
+    "enabled": true
+  }
+}
