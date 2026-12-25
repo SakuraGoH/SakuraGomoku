@@ -32,7 +32,7 @@
   - `free`：无禁手，任一方五连及以上获胜。
   - `renju`：黑棋长连 / 四四 / 三三为禁手（落禁手直接判负）；黑棋必须恰好五连获胜；白棋五连及以上获胜；成五优先于禁手。禁手判定使用标准 `ForbiddenPointFinder` 实现（`cpp/src/forbidden_finder.*`），且必胜/必应剪枝会过滤掉黑棋的禁手“成五点”。
 - 搜索：PUCT、必胜/必应剪枝、置换表、图搜索（树内相同局面合并为 DAG）、虚拟损失、根节点访问下限/探索 bonus、Dirichlet 噪声、树复用、批量叶子收集。根节点可选对称剪枝（开局合并对称着法）。
-- 网络：结构由 `configs/arch*.toml` 描述；块类型有 `bottleneck`、`basic`、`conv`、`convnext`、`axial`，均可选 `gpool` 全局池化分支；策略头输出 225 个着法 logits；价值头有 `value` / `value_short` / `margin` / `value_deep` 四个输出。
+- 网络：结构由 `configs/arch*.toml` 描述；块类型有 `bottleneck`、`nested`（KataGo 风格嵌套瓶颈 NBT：1x1 C→C/2，两组两层 3x3 嵌套残差，1x1 C/2→C，外层残差）、`basic`、`conv`、`convnext`、`axial`，均可选 `gpool` 全局池化分支；策略头输出 225 个着法 logits；价值头有 `value` / `value_short` / `margin` / `value_deep` 四个输出。默认架构为 `configs/arch_b12c256_nbt.toml`。
 - 权重：`.pt` 文件内含 `free` / `renju` 两套参数（`models.free` / `models.renju`）及 `arch_spec`；`--rule` 选择其中一套。命名 `sakura-b<块数>c<通道>-<架构标签>-s<步数>-d<样本数>.pt`，架构标签见 `naming.py`。
 - 训练：自对弈（`rule_mix` 混合 free/renju）→ SGF / shard → 训练 → checkpoint → 导出候选 → gate（与当前最强权重对局，胜场达标后晋升）→ 下一轮。检查点每轮覆盖，不参与晋升；权重晋升时新增文件、不覆盖旧文件。
 - 推理后端只有：
@@ -78,7 +78,7 @@ An AlphaZero-style self-play system for 15×15 Gomoku and Renju: C++ search plus
   - `free`: no forbidden moves; five or more in a row wins for either side.
   - `renju`: overline / double-four / double-three are forbidden for black (playing one loses immediately); black wins with exactly five; white wins with five or more; five takes precedence over forbidden shapes. Forbidden moves are checked with the standard `ForbiddenPointFinder` implementation (`cpp/src/forbidden_finder.*`), and forced-win / must-block pruning filters out forbidden black "winning points".
 - Search: PUCT, forced-win / must-block pruning, transposition table, graph search (merging identical positions as a DAG), virtual loss, root visit floor / exploration bonus, Dirichlet noise, tree reuse, batched leaf collection. Optional root symmetry pruning merges equivalent opening moves.
-- Network: structure is described by `configs/arch*.toml`. Block types: `bottleneck`, `basic`, `conv`, `convnext`, `axial`, each with an optional `gpool` global-pooling branch. The policy head outputs 225 move logits; value heads are `value` / `value_short` / `margin` / `value_deep`.
+- Network: structure is described by `configs/arch*.toml`. Block types: `bottleneck`, `nested` (KataGo-style nested bottleneck NBT: 1x1 C→C/2, two nested residual groups of two 3x3 convs at C/2, 1x1 C/2→C, outer residual), `basic`, `conv`, `convnext`, `axial`, each with an optional `gpool` global-pooling branch. The policy head outputs 225 move logits; value heads are `value` / `value_short` / `margin` / `value_deep`. Default architecture: `configs/arch_b12c256_nbt.toml`.
 - Weights: each `.pt` stores both `free` and `renju` parameter sets (`models.free` / `models.renju`) plus `arch_spec`; `--rule` selects one. Naming: `sakura-b<blocks>c<channels>-<arch-tag>-s<steps>-d<samples>.pt` (see `naming.py`).
 - Training: self-play (`rule_mix` mixes free/renju) → SGF / shards → training → checkpoint → export candidate → gate (plays the current best; promotion on enough wins) → next iteration. Checkpoints are overwritten each round and never promoted; promoted weights are added as new files without overwriting older ones.
 - Only three inference backends are provided:

@@ -175,13 +175,14 @@ status.json   最近一轮状态
 - 训练：batch 512，10 epochs/轮，最多 6000 step/轮，AdamW + warmup/cosine，bf16
 - gate：200 局，胜 100 局晋升，80 sims
 - 数据窗口 250,000 行，行最大复用 200，`rule_mix=0.5`
-- 默认网络：`configs/arch_b8c256_cna.toml`（当前主架构）
+- 默认网络：`configs/arch_b12c256_nbt.toml`（b12c256 NBT：12 个 KataGo 风格嵌套瓶颈块 × 256 通道）
 
 切换网络架构：修改 `configs/train.json` 的 `model.arch_file`：
 
 - `configs/arch.toml` → b12c128 CNN
 - `configs/arch_b12c256.toml` → b12c256 CNN
-- `configs/arch_b8c256_cna.toml` → b8c256 CNA（默认）
+- `configs/arch_b8c256_cna.toml` → b8c256 CNA
+- `configs/arch_b12c256_nbt.toml` → b12c256 NBT（默认；每块 1x1 C→C/2，两组两层 3x3 嵌套残差，1x1 C/2→C，外层残差）
 
 常用临时覆盖：`--games`、`--concurrent`、`--fast-sims`、`--full-sims`、`--batch-size`、`--gate-games`、`--gate-sims`、`--gate-threshold`、`--iterations`、`--device`。  
 继续训练：再次运行同一命令即可，会从 `checkpoints/latest.pt` 和 `run_state.json` 恢复。
@@ -194,12 +195,13 @@ status.json   最近一轮状态
 |---|---|---|---|
 | 1 | ≤ 12-11 | b12c128 CNN（12×128，batch 512） | 早期纯卷积网络；最新权重 step 33,148 |
 | 2 | 12-11 → 12-13 | b12c256 CNN（12×256，batch 1024） | 替换 b12c128；最新权重 step 80,000（gen 58） |
-| 3 | 12-13 → 现在 | b8c256 CNA（6 ConvNeXt + 2 Axial，batch 1024） | 当前主架构；free 头 step 58,000、renju 头 step 60,000 |
+| 3 | 12-13 → 12-25 | b8c256 CNA（6 ConvNeXt + 2 Axial，batch 1024） | 原主架构；free 头 step 58,000、renju 头 step 60,000 |
 
 - 2026-12-13：b8c256 CNA 开始训练；初始权重由 free/renju 合并权重初始化（`cna_mix`），之后继续自对弈训练并逐代 gate 晋升。
 - 2026-12-14：修复 renju 禁手判定。旧实现会把合法的「四三」误判为三三，并影响黑棋候选剪枝；现已改用标准 `ForbiddenPointFinder` 实现（长连/四四/三三；成五优先），并修复了必胜/必应剪枝把禁手点当威胁的问题。修复前的 renju 自对弈数据已归档（`runs/main/data/shards_renju_pre_fix`），修复后从 s54000 继续训练，新的 renju 数据重新生成；free 训练不受影响。之后晋升了 free s58000 与 renju s60000。
 - 训练停止时（2026-12-15）：`checkpoints/latest.pt` 为 step 64,000 / iteration 162，但尚未通过 gate，未导出为新权重；当前发布的 renju 最新权重仍为 s60000。
 - 2026-12-15：与 KataGomo（官方 b24c256h8tflrs 权重，renju）进行同访问量测试，双方每步 1000 次访问（每手清空树后重放，确保都是全新的 1000 次模拟）、384 局，当前权重 48:336（12.5%，执黑 25.0%、执白 0.0%）。这说明修复后的 renju 权重仍需继续训练（白棋尤其需要补四三防守经验）。
+- 2026-12-25：新增 KataGo 风格嵌套瓶颈块 `nested`（NBT），默认训练架构切换为 `configs/arch_b12c256_nbt.toml`（b12c256 NBT）；该架构尚无训练权重，仓库根目录三份权重仍对应上面的 CNN / CNA 架构。
 
 ### 测试
 
@@ -384,13 +386,14 @@ Default configs (`configs/selfplay.json`, `configs/gate.json`, `configs/train.js
 - Training: batch 512, 10 epochs/iter, at most 6000 steps/iter, AdamW + warmup/cosine, bf16
 - Gate: 200 games, promote with 100 wins, 80 sims
 - Data window 250,000 rows, max 200 reuses per row, `rule_mix=0.5`
-- Default architecture: `configs/arch_b8c256_cna.toml` (current main architecture)
+- Default architecture: `configs/arch_b12c256_nbt.toml` (b12c256 NBT: 12 KataGo-style nested bottleneck blocks × 256 channels)
 
 Switch architectures by editing `model.arch_file` in `configs/train.json`:
 
 - `configs/arch.toml` → b12c128 CNN
 - `configs/arch_b12c256.toml` → b12c256 CNN
-- `configs/arch_b8c256_cna.toml` → b8c256 CNA (default)
+- `configs/arch_b8c256_cna.toml` → b8c256 CNA
+- `configs/arch_b12c256_nbt.toml` → b12c256 NBT (default; per block: 1x1 C→C/2, two nested residual groups of two 3x3 convs at C/2, 1x1 C/2→C, outer residual)
 
 Frequently used overrides: `--games`, `--concurrent`, `--fast-sims`, `--full-sims`, `--batch-size`, `--gate-games`, `--gate-sims`, `--gate-threshold`, `--iterations`, `--device`.  
 Resume training: run the same command again; it restores from `checkpoints/latest.pt` and `run_state.json`.
@@ -403,12 +406,13 @@ Dates are in 2026 (UTC+8). Historical training used larger settings than the rep
 |---|---|---|---|
 | 1 | ≤ Dec 11 | b12c128 CNN (12×128, batch 512) | Early pure-CNN network; latest weight at step 33,148 |
 | 2 | Dec 11 → Dec 13 | b12c256 CNN (12×256, batch 1024) | Replaced b12c128; latest weight at step 80,000 (gen 58) |
-| 3 | Dec 13 → now | b8c256 CNA (6 ConvNeXt + 2 Axial, batch 1024) | Current main architecture; free head at step 58,000, renju head at step 60,000 |
+| 3 | Dec 13 → Dec 25 | b8c256 CNA (6 ConvNeXt + 2 Axial, batch 1024) | Previous main architecture; free head at step 58,000, renju head at step 60,000 |
 
 - 2026-12-13: b8c256 CNA training started. Initial weights were initialized from a merged free/renju checkpoint (`cna_mix`), then further trained by self-play and promoted through the gate.
 - 2026-12-14: Fixed the renju forbidden-move logic. The old implementation misclassified legal four-three shapes as double-three, which also affected black forced-move pruning. It now uses the standard `ForbiddenPointFinder` (overline / double-four / double-three, with five taking precedence), and forced-win / must-block pruning no longer treats forbidden points as threats. Pre-fix renju self-play data was archived (`runs/main/data/shards_renju_pre_fix`); training resumed from s54000 and regenerated renju data. Free-rule training was unaffected. Later free s58000 and renju s60000 were promoted.
 - At training stop (2026-12-15): `checkpoints/latest.pt` was at step 64,000 / iteration 162 but had not passed the gate, so no new weight was exported; the latest published renju weight remains s60000.
 - 2026-12-15: Equal-visit test against KataGomo (official b24c256h8tflrs weights, renju), 1000 visits per move for both sides (the tree is cleared and the history replayed before every move, so each move is exactly 1000 fresh simulations), 384 games. Current weights scored 48:336 (12.5%; as black 25.0%, as white 0.0%). The renju model still needs further training, especially white-side four-three defense.
+- 2026-12-25: Added the KataGo-style nested bottleneck block `nested` (NBT) and switched the default training architecture to `configs/arch_b12c256_nbt.toml` (b12c256 NBT). No weights have been trained for this architecture yet; the three published weights at the repository root still correspond to the CNN / CNA architectures above.
 
 ### Tests
 

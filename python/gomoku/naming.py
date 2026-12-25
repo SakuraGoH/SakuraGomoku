@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 ARCH_TAGS = {
+    "nested": "nbt",
     "convnext": "cn",
     "axial": "ax",
     "bottleneck": "b",

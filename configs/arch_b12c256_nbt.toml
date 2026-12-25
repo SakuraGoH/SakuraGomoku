@@ -1,0 +1,58 @@
+# =============================================================================
+# SakuraGomoku 网络架构：b12c256 NBT（Nested Bottleneck，12 块 × 256 通道）
+#
+# 每个 "nested" 块对应 KataGo 风格的 BottleneckNestedResBlock（见 blocks.py）：
+#
+#   x -- Norm+SiLU+1x1(C→C/2) --> h
+#   h --> [Norm+SiLU+3x3 → Norm+SiLU+3x3] + h --> h
+#   h --> [Norm+SiLU+3x3 → Norm+SiLU+3x3] + h --> h
+#   out = x + dropout(Norm+SiLU+1x1(C/2→C)(h))
+#
+# ratio=2.0 时瓶颈宽度为 256/2 = 128。第 4、8 块带 gpool（全局平均池化分支）。
+# =============================================================================
+
+board_size = 15
+in_planes = 7
+dropout = 0.1
+deep_value_layer = 4
+
+[stem]
+channels = 256
+kernel = 3
+
+# 第 1~3 块
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 3
+
+# 第 4 块：注入全局上下文
+[[blocks]]
+type = "nested"
+ratio = 2.0
+gpool = true
+
+# 第 5~7 块
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 3
+
+# 第 8 块：注入全局上下文
+[[blocks]]
+type = "nested"
+ratio = 2.0
+gpool = true
+
+# 第 9~12 块
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 4
+
+[policy_head]
+channels = 2
+
+[value_head]
+channels = 1
+hidden = 128

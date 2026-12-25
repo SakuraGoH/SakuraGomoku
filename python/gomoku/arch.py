@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .blocks import (AxialBlock, BasicBlock, BottleneckBlock, ConvBlock,
-                     ConvNeXtBlock)
+                     ConvNeXtBlock, NestedBottleneckBlock)
 
 # ---------------------------------------------------------------------------
 # 残差块注册表：新增块类型时在这里登记（并实现 __init__(in_ch, out_ch, dropout, gpool, **kw)）
@@ -36,6 +36,14 @@ BLOCK_REGISTRY: Dict[str, Dict[str, Any]] = {
         "params": {
             "ratio": "压缩比，瓶颈宽度 b = channels / ratio（默认 2.0）",
             "bottleneck": "直接指定瓶颈宽度（写了就忽略 ratio，适合精确控制 b）",
+        },
+    },
+    "nested": {
+        "cls": NestedBottleneckBlock,
+        "doc": "KataGo 风格嵌套瓶颈块（NBT）：1x1(C→C/2) → 两组各两层 3x3 残差 → 1x1(C/2→C)，外层再残差",
+        "params": {
+            "ratio": "压缩比，瓶颈宽度 b = channels / ratio（默认 2.0，即 C/2）",
+            "bottleneck": "直接指定瓶颈宽度（写了就忽略 ratio）",
         },
     },
     "basic": {
@@ -223,7 +231,7 @@ def infer_arch_from_state_dict(sd, board_size: int = 15,
                                deep_value_layer: int = 4) -> "ArchSpec":
     """从 state_dict 反推架构，让加载器不依赖某个特定架构文件。
 
-    支持本仓库的三种块（bottleneck / basic / conv）与四个价值头；
+    支持本仓库的残差块（bottleneck / nested / basic / conv / convnext / axial）与四个价值头；
     无法推断的超参（dropout / deep_value_layer）取默认值。
     """
     import re as _re
@@ -263,6 +271,13 @@ def infer_arch_from_state_dict(sd, board_size: int = 15,
             blk = {"type": "convnext", "channels": out,
                    "ratio": round(hid / max(out, 1), 4),
                    "kernel": int(dw[2]) if dw else 7}
+        elif pre + "conv4.weight" in sd and pre + "conv6.weight" in sd:  # nested bottleneck
+            c2 = _shape(pre + "conv2.weight")     # (b, b, 3, 3)
+            c6 = _shape(pre + "conv6.weight")     # (out, b, 1, 1)
+            b = int(c2[0])
+            out = int(c6[0])
+            blk = {"type": "nested", "channels": out, "bottleneck": b,
+                   "ratio": round(out / max(b, 1), 4)}
         elif has_c3:  # bottleneck
             c1 = _shape(pre + "conv1.weight")     # (b, in, 1, 1)
             c2 = _shape(pre + "conv2.weight")     # (b, b, k, k)

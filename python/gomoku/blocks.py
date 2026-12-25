@@ -72,6 +72,51 @@ class BottleneckBlock(_BlockBase):
         return self._combine(x, h)
 
 
+class NestedBottleneckBlock(_BlockBase):
+    """Nested bottleneck residual block (KataGo-style NBT).
+
+    1x1(in→b) reduces to the bottleneck width; two nested 3x3 residual groups
+    run at the bottleneck width; 1x1(b→out) restores the block width; the
+    original full-width input is added by the outer residual connection.
+
+        x  -- Norm+SiLU+1x1(C→C/2) --> h
+        h  --> [Norm+SiLU+3x3 → Norm+SiLU+3x3] + h --> h
+        h  --> [Norm+SiLU+3x3 → Norm+SiLU+3x3] + h --> h
+        out = x + dropout(Norm+SiLU+1x1(C/2→C)(h))
+    """
+
+    def __init__(self, in_ch, out_ch, dropout=0.0, gpool=False, ratio=2.0, bottleneck=None):
+        super().__init__(in_ch, out_ch, dropout, gpool)
+        b = int(bottleneck) if bottleneck else max(1, int(round(out_ch / float(ratio))))
+        self.bottleneck = b
+        self.bn1 = nn.BatchNorm2d(in_ch)
+        self.conv1 = nn.Conv2d(in_ch, b, 1, bias=False)
+        self.bn2 = nn.BatchNorm2d(b)
+        self.conv2 = nn.Conv2d(b, b, 3, padding=1, bias=False)
+        self.bn3 = nn.BatchNorm2d(b)
+        self.conv3 = nn.Conv2d(b, b, 3, padding=1, bias=False)
+        self.bn4 = nn.BatchNorm2d(b)
+        self.conv4 = nn.Conv2d(b, b, 3, padding=1, bias=False)
+        self.bn5 = nn.BatchNorm2d(b)
+        self.conv5 = nn.Conv2d(b, b, 3, padding=1, bias=False)
+        self.bn6 = nn.BatchNorm2d(b)
+        self.conv6 = nn.Conv2d(b, out_ch, 1, bias=False)
+
+    def forward(self, x):
+        h = self.conv1(self.act(self.bn1(x)))
+
+        r = self.conv2(self.act(self.bn2(h)))
+        r = self.conv3(self.act(self.bn3(r)))
+        h = h + r
+
+        r = self.conv4(self.act(self.bn4(h)))
+        r = self.conv5(self.act(self.bn5(r)))
+        h = h + r
+
+        h = self.conv6(self.act(self.bn6(h)))
+        return self._combine(x, h)
+
+
 class BasicBlock(_BlockBase):
     """ResNet 基础块：3x3 → 3x3（无双瓶颈）。"""
 
