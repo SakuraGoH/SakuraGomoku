@@ -167,6 +167,9 @@ checkpoints/  latest.pt、run_state.json（完整训练状态，每轮覆盖）
 data/sgf, data/shards, data/gate_sgf   自对弈与 gate 数据
 logs/         训练 / gate 日志
 status.json   最近一轮状态
+elo.json      Elo 表状态（free / renju 各自一条链）
+elo_table.md  Elo 表（Markdown，循环自动生成）
+elo.csv       Elo 表（CSV，便于画图）
 ```
 
 默认配置（`configs/selfplay.json`、`configs/gate.json`、`configs/train.json` 已恢复为代码默认值）：
@@ -186,6 +189,8 @@ status.json   最近一轮状态
 
 常用临时覆盖：`--games`、`--concurrent`、`--fast-sims`、`--full-sims`、`--batch-size`、`--gate-games`、`--gate-sims`、`--gate-threshold`、`--iterations`、`--device`。  
 继续训练：再次运行同一命令即可，会从 `checkpoints/latest.pt` 和 `run_state.json` 恢复。
+
+Elo 等级分（写在训练循环里自动维护）：初始 random 权重 Elo = 0（free、renju 各自一条评分链）。每次 gate 通过后，循环根据该规则的 gate 结果（W/L/D）计算相对上一任最强权重的 ΔElo 及 95% 置信区间，并累计到新 Elo；同时重写 `elo_table.md` / `elo.csv` / `elo.json`。计算方式：和棋记 0.5 分，得分率作 Jeffreys +0.5 平滑后做 logit→Elo；95% CI 用正态近似，累计 SE = sqrt(SE_prev² + SE_gate²)。gate 未通过不产生 Elo 行。
 
 ### 训练历史
 
@@ -378,6 +383,9 @@ checkpoints/  latest.pt, run_state.json (full training state, overwritten each i
 data/sgf, data/shards, data/gate_sgf   self-play and gate data
 logs/         training / gate logs
 status.json   latest iteration status
+elo.json      Elo table state (one rating chain each for free and renju)
+elo_table.md  Elo table (Markdown, generated automatically by the training loop)
+elo.csv       Elo table (CSV, easy to plot)
 ```
 
 Default configs (`configs/selfplay.json`, `configs/gate.json`, `configs/train.json` are reset to the code defaults):
@@ -397,6 +405,8 @@ Switch architectures by editing `model.arch_file` in `configs/train.json`:
 
 Frequently used overrides: `--games`, `--concurrent`, `--fast-sims`, `--full-sims`, `--batch-size`, `--gate-games`, `--gate-sims`, `--gate-threshold`, `--iterations`, `--device`.  
 Resume training: run the same command again; it restores from `checkpoints/latest.pt` and `run_state.json`.
+
+Elo ratings (maintained automatically inside the training loop): the initial random weight is Elo 0 (separate rating chains for free and renju). After every gate pass, the loop uses that rule's gate result (W/L/D) to estimate ΔElo with a 95% confidence interval against the previous best weight, accumulates the new Elo, and rewrites `elo_table.md` / `elo.csv` / `elo.json`. Method: draws count as 0.5, the score gets Jeffreys +0.5 smoothing and a logit→Elo transform, the 95% CI uses a normal approximation, and the cumulative SE = sqrt(SE_prev² + SE_gate²). A failed gate adds no Elo row.
 
 ### Training history
 

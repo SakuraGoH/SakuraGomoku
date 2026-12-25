@@ -19,6 +19,7 @@ import numpy as np
 
 from .config import Config
 from .dual import DualModel, DualTrainer, split_games
+from .elo import EloTable
 from .fork import ForkPool
 from .gate import run_gate
 from .mcts import NetEvaluator, make_tt
@@ -139,6 +140,8 @@ class TrainingLoop:
         self.ckpt_dir = os.path.join(self.run_dir, "checkpoints")
         self.ckpt_path = os.path.join(self.ckpt_dir, "latest.pt")
         self.state_path = os.path.join(self.ckpt_dir, "run_state.json")
+        self.elo_path = os.path.join(self.run_dir, "elo.json")
+        self.elo: Optional[EloTable] = None
         cfg.save(os.path.join(self.run_dir, "config.json"))
 
         seed = int(cfg.loop.seed)
@@ -205,6 +208,73 @@ class TrainingLoop:
         self.store.load_into(model, path, which=rule)
         model.eval()
         return model
+
+    # ------------------------------------------------------------------ Elo
+    def _elo_init(self) -> None:
+        """Create/load the Elo table; anchor the initial (random) weight at 0."""
+        self.elo = EloTable.load_or_empty(self.elo_path)
+        per = self.store.per_rule()
+        changed = False
+        for rule in ("free", "renju"):
+            if self.elo.last(rule) is not None:
+                continue
+            meta = per.get(rule) or {}
+            file = meta.get("file") or os.path.basename(self.store.current_path() or "")
+            path = os.path.join(self.store.models_dir, file)
+            step = samples = 0
+            try:
+                payload = self.torch.load(path, map_location="cpu", weights_only=False)
+                step = int(payload.get("global_step", 0))
+                samples = int(payload.get("samples", 0))
+            except Exception:  # noqa: BLE001
+                pass
+            self.elo.anchor(
+                rule, file=file,
+                generation=int(meta.get("generation", self.store.generation())),
+                iteration=int(meta.get("iteration", 0)), step=step, samples=samples,
+            )
+            changed = True
+            self.log(f"Elo  anchor  [{rule}]  {file} = 0")
+        if changed or not os.path.exists(os.path.join(self.run_dir, "elo_table.md")):
+            self.elo.write(self.run_dir)
+        last = {r: self.elo.last(r) for r in ("free", "renju")}
+        self.log(
+            "Elo  table -> elo_table.md (also elo.json / elo.csv)  "
+            + "  ".join(f"{r}={last[r]['elo']:.1f}" for r in ("free", "renju") if last[r])
+        )
+
+    def _elo_record(self, rule: str, gate_result: Dict[str, Any], dst: str,
+                    iteration: int, opponent: str = "") -> Optional[Dict[str, Any]]:
+        """Record one promoted generation for ``rule`` from this gate result."""
+        if self.elo is None:
+            self._elo_init()
+        assert self.elo is not None
+        file = os.path.basename(dst)
+        gen = int((self.store.per_rule().get(rule) or {}).get("generation", self.store.generation()))
+        prev = self.elo.last(rule)
+        if prev is not None and prev.get("file") == file and int(prev.get("generation", -1)) == gen:
+            return prev  # idempotent (e.g. after an interrupted run)
+        step = samples = 0
+        try:
+            payload = self.torch.load(dst, map_location="cpu", weights_only=False)
+            step = int(payload.get("global_step", 0))
+            samples = int(payload.get("samples", 0))
+        except Exception:  # noqa: BLE001
+            pass
+        entry = self.elo.add_promotion(
+            rule, file=file, generation=gen, iteration=iteration,
+            step=step, samples=samples, gate=gate_result, opponent=opponent,
+        )
+        self.elo.write(self.run_dir)
+        lo, hi = entry["ci95"]
+        dlo, dhi = entry["delta_ci95"]
+        self.log(
+            f"Elo  [{rule}]  {(prev or {}).get('elo', 0.0):.1f} -> {entry['elo']:.1f}  "
+            f"Δ={entry['delta_elo']:+.1f} (95% CI {dlo:+.1f}..{dhi:+.1f})  "
+            f"Elo CI95 [{lo:.1f}, {hi:.1f}]  gate {entry['wins']}-{entry['losses']}-{entry['draws']}  "
+            f"{file}"
+        )
+        return entry
 
     def bootstrap(self) -> None:
         torch = self.torch
@@ -293,6 +363,7 @@ class TrainingLoop:
         log(f"Run settings: games/iter={cfg.run.games_per_iter} batch={cfg.train.batch_size} "
             f"min_rows={cfg.run.min_rows_to_train} max_reuse={cfg.run.max_reuse_per_row} "
             f"window_rows={cfg.run.window_rows}")
+        self._elo_init()
 
     # ------------------------------------------------------------------ 自对弈
     def _selfplay(self, iteration: int) -> List[Any]:
@@ -581,6 +652,10 @@ class TrainingLoop:
         cfg = self.cfg
         log = self.log
         results: Dict[str, Any] = {}
+        prev_files = {
+            r: (self.store.per_rule().get(r) or {}).get("file", "")
+            for r in ("free", "renju")
+        }
         for rule in ("free", "renju"):
             log(f"Gate  [{rule}] 开始（{cfg.gate.games} 局，规则={'有禁手' if rule == 'renju' else '无禁手'}）")
             results[rule] = self._gate(iteration, candidate_path, rule=rule)
@@ -610,6 +685,21 @@ class TrainingLoop:
             log(f"Gate  当前权重 -> free={pr['free'].get('file')}(gen {pr['free'].get('generation')})  "
                 f"renju={pr['renju'].get('file')}(gen {pr['renju'].get('generation')})  "
                 f"[合并文件 {os.path.basename(dst)}]")
+        out["elo"] = {}
+        if out.get("promoted"):
+            per_rule = self.store.per_rule()
+            for rule in passed:
+                meta = per_rule.get(rule) or {}
+                path_r = os.path.join(self.store.models_dir, meta.get("file", ""))
+                if os.path.isfile(path_r):
+                    entry = self._elo_record(rule, results[rule], path_r, iteration,
+                                             prev_files.get(rule, ""))
+                    if entry is not None:
+                        out["elo"][rule] = {
+                            "elo": round(float(entry["elo"]), 2),
+                            "ci95": [round(float(x), 2) for x in entry["ci95"]],
+                            "delta_elo": round(float(entry["delta_elo"]), 2),
+                        }
         out["games"] = int(sum(r.get("games", 0) for r in results.values()))
         out["new_wins"] = int(sum(r.get("new_wins", 0) for r in results.values()))
         return out
@@ -660,6 +750,11 @@ class TrainingLoop:
                 stats["promoted"] = True
         stats["generation"] = self.store.generation()
         stats["best"] = os.path.basename(self.store.current_path() or "")
+        if self.elo is not None:
+            for rule in ("free", "renju"):
+                last = self.elo.last(rule)
+                if last is not None:
+                    stats[f"elo_{rule}"] = round(float(last["elo"]), 2)
 
         # 1) 自对弈
         games = self._selfplay(it)
