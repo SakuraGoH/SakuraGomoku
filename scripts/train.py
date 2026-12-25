@@ -18,7 +18,7 @@
     <run>/models     当前最强权重（自对弈使用，晋升时新增文件，不覆写）
     <run>/test       训练完成、等待 gate 的权重
     <run>/rejected   gate 未通过的权重
-    <run>/checkpoints/latest.pt   完整训练状态，每轮覆盖，不参与 gate
+    <run>/ckpt/latest.pt          完整训练状态，每轮覆盖，不参与 gate
 """
 from __future__ import annotations
 

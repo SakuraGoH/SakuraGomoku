@@ -4,7 +4,7 @@
     models/   当前最强权重，自对弈使用，每次晋升新增文件、不覆写
     test/     训练完成待 gate 的权重
     rejected/ gate 未通过的权重
-检查点只有一份（checkpoints/latest.pt），每轮覆盖，不参与晋升。
+检查点只有一份（ckpt/latest.pt），每轮覆盖，不参与晋升。
 """
 from __future__ import annotations
 
@@ -122,11 +122,17 @@ class TrainingLoop:
         self.run_dir = os.path.abspath(run_dir)
         self.device = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
 
+        # 旧运行目录兼容：把旧的 checkpoints/ 迁到 ckpt/（checkpoints 易与文件 API 冲突）
+        old_ckpt = os.path.join(self.run_dir, "checkpoints")
+        new_ckpt = os.path.join(self.run_dir, "ckpt")
+        if os.path.isdir(old_ckpt) and not os.path.exists(new_ckpt):
+            os.replace(old_ckpt, new_ckpt)
+
         for sub in (
             "data/sgf",
             "data/gate_sgf",
             "data/shards",
-            "checkpoints",
+            "ckpt",
             "logs",
             "models",
             "test",
@@ -137,7 +143,7 @@ class TrainingLoop:
         self.sgf_root = os.path.join(self.data_dir, "sgf")
         self.gate_sgf_root = os.path.join(self.data_dir, "gate_sgf")
         self.shard_dir = os.path.join(self.data_dir, "shards")
-        self.ckpt_dir = os.path.join(self.run_dir, "checkpoints")
+        self.ckpt_dir = os.path.join(self.run_dir, "ckpt")
         self.ckpt_path = os.path.join(self.ckpt_dir, "latest.pt")
         self.state_path = os.path.join(self.ckpt_dir, "run_state.json")
         self.elo_path = os.path.join(self.run_dir, "elo.json")

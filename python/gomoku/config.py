@@ -173,7 +173,7 @@ class LoopConfig:
 
     @property
     def checkpoints_dir(self) -> str:
-        return os.path.join(self.out_dir, "checkpoints")
+        return os.path.join(self.out_dir, "ckpt")
 
     @property
     def data_dir(self) -> str:

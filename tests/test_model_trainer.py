@@ -408,7 +408,7 @@ def test_checkpoint_roundtrip() -> None:
     ref = {k: v.clone() for k, v in ref.items()}
 
     with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "checkpoints", "iter_000003.pt")
+        path = os.path.join(tmp, "ckpt", "iter_000003.pt")
         returned = trainer_a.save_checkpoint(path, iteration=3, extra={"generation": 2})
         assert returned == os.path.abspath(path)
         assert os.path.isfile(path)

@@ -163,7 +163,7 @@ python scripts/train.py --run runs/main --device cpu
 models/       已晋升/当前最强权重（gen_*.pt 或 sakura-*.pt）
 test/         待 gate 的候选权重
 rejected/     未通过 gate 的权重
-checkpoints/  latest.pt、run_state.json（完整训练状态，每轮覆盖）
+ckpt/  latest.pt、run_state.json（完整训练状态，每轮覆盖）
 data/sgf, data/shards, data/gate_sgf   自对弈与 gate 数据
 logs/         训练 / gate 日志
 status.json   最近一轮状态
@@ -188,7 +188,7 @@ elo.csv       Elo 表（CSV，便于画图）
 - `configs/arch_b12c256_nbt.toml` → b12c256 NBT（默认；每块 1x1 C→C/2，两组两层 3x3 嵌套残差，1x1 C/2→C，外层残差）
 
 常用临时覆盖：`--games`、`--concurrent`、`--fast-sims`、`--full-sims`、`--batch-size`、`--gate-games`、`--gate-sims`、`--gate-threshold`、`--iterations`、`--device`。  
-继续训练：再次运行同一命令即可，会从 `checkpoints/latest.pt` 和 `run_state.json` 恢复。
+继续训练：再次运行同一命令即可，会从 `ckpt/latest.pt` 和 `run_state.json` 恢复。
 
 Elo 等级分（写在训练循环里自动维护）：初始 random 权重 Elo = 0（free、renju 各自一条评分链）。每次 gate 通过后，循环根据该规则的 gate 结果（W/L/D）计算相对上一任最强权重的 ΔElo 及 95% 置信区间，并累计到新 Elo；同时重写 `elo_table.md` / `elo.csv` / `elo.json`。计算方式：和棋记 0.5 分，得分率作 Jeffreys +0.5 平滑后做 logit→Elo；95% CI 用正态近似，累计 SE = sqrt(SE_prev² + SE_gate²)。gate 未通过不产生 Elo 行。
 
@@ -204,7 +204,7 @@ Elo 等级分（写在训练循环里自动维护）：初始 random 权重 Elo 
 
 - 2026-12-13：b8c256 CNA 开始训练；初始权重由 free/renju 合并权重初始化（`cna_mix`），之后继续自对弈训练并逐代 gate 晋升。
 - 2026-12-14：修复 renju 禁手判定。旧实现会把合法的「四三」误判为三三，并影响黑棋候选剪枝；现已改用标准 `ForbiddenPointFinder` 实现（长连/四四/三三；成五优先），并修复了必胜/必应剪枝把禁手点当威胁的问题。修复前的 renju 自对弈数据已归档（`runs/main/data/shards_renju_pre_fix`），修复后从 s54000 继续训练，新的 renju 数据重新生成；free 训练不受影响。之后晋升了 free s58000 与 renju s60000。
-- 训练停止时（2026-12-15）：`checkpoints/latest.pt` 为 step 64,000 / iteration 162，但尚未通过 gate，未导出为新权重；当前发布的 renju 最新权重仍为 s60000。
+- 训练停止时（2026-12-15）：`ckpt/latest.pt` 为 step 64,000 / iteration 162，但尚未通过 gate，未导出为新权重；当前发布的 renju 最新权重仍为 s60000。
 - 2026-12-15：与 KataGomo（官方 b24c256h8tflrs 权重，renju）进行同访问量测试，双方每步 1000 次访问（每手清空树后重放，确保都是全新的 1000 次模拟）、384 局，当前权重 48:336（12.5%，执黑 25.0%、执白 0.0%）。这说明修复后的 renju 权重仍需继续训练（白棋尤其需要补四三防守经验）。
 - 2026-12-25：新增 KataGo 风格嵌套瓶颈块 `nested`（NBT），默认训练架构切换为 `configs/arch_b12c256_nbt.toml`（b12c256 NBT）；该架构尚无训练权重，仓库根目录三份权重仍对应上面的 CNN / CNA 架构。
 
@@ -379,7 +379,7 @@ Output directory `runs/<name>/`:
 models/       promoted / current-best weights (gen_*.pt or sakura-*.pt)
 test/         candidate weights waiting for gate
 rejected/     weights that failed the gate
-checkpoints/  latest.pt, run_state.json (full training state, overwritten each iteration)
+ckpt/  latest.pt, run_state.json (full training state, overwritten each iteration)
 data/sgf, data/shards, data/gate_sgf   self-play and gate data
 logs/         training / gate logs
 status.json   latest iteration status
@@ -404,7 +404,7 @@ Switch architectures by editing `model.arch_file` in `configs/train.json`:
 - `configs/arch_b12c256_nbt.toml` → b12c256 NBT (default; per block: 1x1 C→C/2, two nested residual groups of two 3x3 convs at C/2, 1x1 C/2→C, outer residual)
 
 Frequently used overrides: `--games`, `--concurrent`, `--fast-sims`, `--full-sims`, `--batch-size`, `--gate-games`, `--gate-sims`, `--gate-threshold`, `--iterations`, `--device`.  
-Resume training: run the same command again; it restores from `checkpoints/latest.pt` and `run_state.json`.
+Resume training: run the same command again; it restores from `ckpt/latest.pt` and `run_state.json`.
 
 Elo ratings (maintained automatically inside the training loop): the initial random weight is Elo 0 (separate rating chains for free and renju). After every gate pass, the loop uses that rule's gate result (W/L/D) to estimate ΔElo with a 95% confidence interval against the previous best weight, accumulates the new Elo, and rewrites `elo_table.md` / `elo.csv` / `elo.json`. Method: draws count as 0.5, the score gets Jeffreys +0.5 smoothing and a logit→Elo transform, the 95% CI uses a normal approximation, and the cumulative SE = sqrt(SE_prev² + SE_gate²). A failed gate adds no Elo row.
 
@@ -420,7 +420,7 @@ Dates are in 2026 (UTC+8). Historical training used larger settings than the rep
 
 - 2026-12-13: b8c256 CNA training started. Initial weights were initialized from a merged free/renju checkpoint (`cna_mix`), then further trained by self-play and promoted through the gate.
 - 2026-12-14: Fixed the renju forbidden-move logic. The old implementation misclassified legal four-three shapes as double-three, which also affected black forced-move pruning. It now uses the standard `ForbiddenPointFinder` (overline / double-four / double-three, with five taking precedence), and forced-win / must-block pruning no longer treats forbidden points as threats. Pre-fix renju self-play data was archived (`runs/main/data/shards_renju_pre_fix`); training resumed from s54000 and regenerated renju data. Free-rule training was unaffected. Later free s58000 and renju s60000 were promoted.
-- At training stop (2026-12-15): `checkpoints/latest.pt` was at step 64,000 / iteration 162 but had not passed the gate, so no new weight was exported; the latest published renju weight remains s60000.
+- At training stop (2026-12-15): `ckpt/latest.pt` was at step 64,000 / iteration 162 but had not passed the gate, so no new weight was exported; the latest published renju weight remains s60000.
 - 2026-12-15: Equal-visit test against KataGomo (official b24c256h8tflrs weights, renju), 1000 visits per move for both sides (the tree is cleared and the history replayed before every move, so each move is exactly 1000 fresh simulations), 384 games. Current weights scored 48:336 (12.5%; as black 25.0%, as white 0.0%). The renju model still needs further training, especially white-side four-three defense.
 - 2026-12-25: Added the KataGo-style nested bottleneck block `nested` (NBT) and switched the default training architecture to `configs/arch_b12c256_nbt.toml` (b12c256 NBT). No weights have been trained for this architecture yet; the three published weights at the repository root still correspond to the CNN / CNA architectures above.
 
