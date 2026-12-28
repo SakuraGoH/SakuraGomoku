@@ -10,7 +10,7 @@
   },
   "model": {
     "arch": "cnn",
-    "arch_file": "configs/arch_b12c256_nbt.toml"
+    "arch_file": "configs/arch_b12c256_nbt_axial.toml"
   },
   "train": {
     "batch_size": 512,

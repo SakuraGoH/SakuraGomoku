@@ -1,0 +1,64 @@
+# =============================================================================
+# SakuraGomoku 网络架构：b12c256 NBT + Axial 混合
+#
+# 前 8 个 KataGo 风格嵌套瓶颈块（nested，NBT）抽取局部棋形特征，
+# 第 9、10 块用轴向注意力（axial，行/列注意力）做长程聚合，
+# 最后 2 个 NBT 块继续做局部变换，再进策略/价值头。
+#
+#   blocks 1-8 : nested（第 4、8 块带 gpool）
+#   blocks 9-10: axial  (heads=8, ratio=2.0)
+#   blocks 11-12: nested
+#
+# nested 块内部：1x1(C→C/2) → 两组各两层 3x3 嵌套残差 → 1x1(C/2→C)，外层残差。
+# =============================================================================
+
+board_size = 15
+in_planes = 7
+dropout = 0.1
+deep_value_layer = 4
+
+[stem]
+channels = 256
+kernel = 3
+
+# 第 1~4 块：NBT（第 4 块注入全局平均池化）
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 3
+
+[[blocks]]
+type = "nested"
+ratio = 2.0
+gpool = true
+
+# 第 5~8 块：NBT（第 8 块注入全局平均池化）
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 3
+
+[[blocks]]
+type = "nested"
+ratio = 2.0
+gpool = true
+
+# 第 9~10 块：轴向注意力（行 + 列）
+[[blocks]]
+type = "axial"
+heads = 8
+ratio = 2.0
+repeat = 2
+
+# 第 11~12 块：收尾 NBT
+[[blocks]]
+type = "nested"
+ratio = 2.0
+repeat = 2
+
+[policy_head]
+channels = 2
+
+[value_head]
+channels = 1
+hidden = 128

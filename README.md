@@ -178,14 +178,15 @@ elo.csv       Elo 表（CSV，便于画图）
 - 训练：batch 512，10 epochs/轮，最多 6000 step/轮，AdamW + warmup/cosine，bf16
 - gate：200 局，胜 100 局晋升，80 sims
 - 数据窗口 250,000 行，行最大复用 200，`rule_mix=0.5`
-- 默认网络：`configs/arch_b12c256_nbt.toml`（b12c256 NBT：12 个 KataGo 风格嵌套瓶颈块 × 256 通道）
+- 默认网络：`configs/arch_b12c256_nbt_axial.toml`（b12c256 NBT+Axial：8 个 NBT 块 → 2 个 Axial 块 → 2 个 NBT 块，256 通道）
 
 切换网络架构：修改 `configs/train.json` 的 `model.arch_file`：
 
 - `configs/arch.toml` → b12c128 CNN
 - `configs/arch_b12c256.toml` → b12c256 CNN
 - `configs/arch_b8c256_cna.toml` → b8c256 CNA
-- `configs/arch_b12c256_nbt.toml` → b12c256 NBT（默认；每块 1x1 C→C/2，两组两层 3x3 嵌套残差，1x1 C/2→C，外层残差）
+- `configs/arch_b12c256_nbt.toml` → b12c256 NBT（纯 NBT；每块 1x1 C→C/2，两组两层 3x3 嵌套残差，1x1 C/2→C，外层残差）
+- `configs/arch_b12c256_nbt_axial.toml` → b12c256 NBT+Axial（默认；前 8 块 NBT，第 9、10 块 Axial，后 2 块 NBT）
 
 常用临时覆盖：`--games`、`--concurrent`、`--fast-sims`、`--full-sims`、`--batch-size`、`--gate-games`、`--gate-sims`、`--gate-threshold`、`--iterations`、`--device`。  
 继续训练：再次运行同一命令即可，会从 `ckpt/latest.pt` 和 `run_state.json` 恢复。
@@ -207,6 +208,7 @@ Elo 等级分（写在训练循环里自动维护）：初始 random 权重 Elo 
 - 训练停止时（2026-12-15）：`ckpt/latest.pt` 为 step 64,000 / iteration 162，但尚未通过 gate，未导出为新权重；当前发布的 renju 最新权重仍为 s60000。
 - 2026-12-15：与 KataGomo（官方 b24c256h8tflrs 权重，renju）进行同访问量测试，双方每步 1000 次访问（每手清空树后重放，确保都是全新的 1000 次模拟）、384 局，当前权重 48:336（12.5%，执黑 25.0%、执白 0.0%）。这说明修复后的 renju 权重仍需继续训练（白棋尤其需要补四三防守经验）。
 - 2026-12-25：新增 KataGo 风格嵌套瓶颈块 `nested`（NBT），默认训练架构切换为 `configs/arch_b12c256_nbt.toml`（b12c256 NBT）；该架构尚无训练权重，仓库根目录三份权重仍对应上面的 CNN / CNA 架构。
+- 2026-12-29：尝试 NBT + Axial 混合架构，新增 `configs/arch_b12c256_nbt_axial.toml` 并设为默认（前 8 块 NBT → 第 9、10 块 Axial → 后 2 块 NBT，保留第 4、8 块 gpool）。
 
 ### 测试
 
@@ -394,14 +396,15 @@ Default configs (`configs/selfplay.json`, `configs/gate.json`, `configs/train.js
 - Training: batch 512, 10 epochs/iter, at most 6000 steps/iter, AdamW + warmup/cosine, bf16
 - Gate: 200 games, promote with 100 wins, 80 sims
 - Data window 250,000 rows, max 200 reuses per row, `rule_mix=0.5`
-- Default architecture: `configs/arch_b12c256_nbt.toml` (b12c256 NBT: 12 KataGo-style nested bottleneck blocks × 256 channels)
+- Default architecture: `configs/arch_b12c256_nbt_axial.toml` (b12c256 NBT+Axial: 8 NBT blocks → 2 Axial blocks → 2 NBT blocks, 256 channels)
 
 Switch architectures by editing `model.arch_file` in `configs/train.json`:
 
 - `configs/arch.toml` → b12c128 CNN
 - `configs/arch_b12c256.toml` → b12c256 CNN
 - `configs/arch_b8c256_cna.toml` → b8c256 CNA
-- `configs/arch_b12c256_nbt.toml` → b12c256 NBT (default; per block: 1x1 C→C/2, two nested residual groups of two 3x3 convs at C/2, 1x1 C/2→C, outer residual)
+- `configs/arch_b12c256_nbt.toml` → b12c256 NBT (pure NBT; per block: 1x1 C→C/2, two nested residual groups of two 3x3 convs at C/2, 1x1 C/2→C, outer residual)
+- `configs/arch_b12c256_nbt_axial.toml` → b12c256 NBT+Axial (default; first 8 blocks NBT, blocks 9-10 Axial, final 2 blocks NBT)
 
 Frequently used overrides: `--games`, `--concurrent`, `--fast-sims`, `--full-sims`, `--batch-size`, `--gate-games`, `--gate-sims`, `--gate-threshold`, `--iterations`, `--device`.  
 Resume training: run the same command again; it restores from `ckpt/latest.pt` and `run_state.json`.
@@ -423,6 +426,7 @@ Dates are in 2026 (UTC+8). Historical training used larger settings than the rep
 - At training stop (2026-12-15): `ckpt/latest.pt` was at step 64,000 / iteration 162 but had not passed the gate, so no new weight was exported; the latest published renju weight remains s60000.
 - 2026-12-15: Equal-visit test against KataGomo (official b24c256h8tflrs weights, renju), 1000 visits per move for both sides (the tree is cleared and the history replayed before every move, so each move is exactly 1000 fresh simulations), 384 games. Current weights scored 48:336 (12.5%; as black 25.0%, as white 0.0%). The renju model still needs further training, especially white-side four-three defense.
 - 2026-12-25: Added the KataGo-style nested bottleneck block `nested` (NBT) and switched the default training architecture to `configs/arch_b12c256_nbt.toml` (b12c256 NBT). No weights have been trained for this architecture yet; the three published weights at the repository root still correspond to the CNN / CNA architectures above.
+- 2026-12-29: Added and made default the NBT + Axial hybrid `configs/arch_b12c256_nbt_axial.toml` (first 8 blocks NBT → blocks 9-10 Axial → final 2 blocks NBT; gpool kept at blocks 4 and 8).
 
 ### Tests
 
