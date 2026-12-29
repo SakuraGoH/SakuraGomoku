@@ -30,7 +30,11 @@ _ALIASES = {
     "cpu": "cpu",
     "generic": "generic",
     "onnx": "generic",
-    "torch": "cuda",
+    # Legacy GUI/builds used these names. Both now resolve to the vendor-agnostic
+    # backend: "openvino" because native OpenVINO GPU is a generic fallback, and
+    # "torch" because generic still falls back to PyTorch CUDA/ROCm.
+    "openvino": "generic",
+    "torch": "generic",
 }
 
 

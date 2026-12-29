@@ -375,10 +375,11 @@ def main() -> int:
     ap.add_argument("--weights", default="",
                     help="权重文件路径；留空或写 latest / 目录 = 自动选目录里最新的 .pt")
     ap.add_argument("--config", default="")
-    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic", "onnx"),
+    ap.add_argument("--backend", default="generic",
+                    choices=("cuda", "cpu", "generic", "onnx", "openvino", "torch"),
                     help="cuda = PyTorch CUDA；cpu = ONNX Runtime CPU(AVX2)；"
                          "generic = 自动选择 ONNX Runtime GPU provider（NVIDIA/AMD/Intel）与 CPU 回落；"
-                         "onnx = generic 的别名")
+                         "onnx / openvino / torch = generic 的兼容别名")
     ap.add_argument("--gpus", default="",
                     help="多卡推理：逗号分隔的 GPU 编号（如 0,1）或 all；默认自动选择单卡")
     ap.add_argument("--device", default="auto")

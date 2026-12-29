@@ -62,7 +62,7 @@ sakura-b<块数>c<通道>-<架构标签>-s<优化步数>-d<累计样本数>.pt
 | `cuda` | PyTorch + CUDA | 带 CUDA 的 `torch` | 强制使用 CUDA；无 CUDA 时报错 |
 | `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | 仅 CPU；首次导出 ONNX（缓存到 `runs/onnx/`） |
 | `generic` | 跨厂商 GPU 后端，自动回落 | `onnxruntime`（CPU 版或对应显卡的 GPU 版）+ `torch`；`openvino` 可选 | 默认。依次尝试：ONNX Runtime GPU provider（CUDA/NVIDIA → ROCm/AMD → DirectML/Windows → OpenVINO EP/Intel）→ 原生 OpenVINO GPU（Intel，OpenCL）→ PyTorch CUDA → ONNX Runtime CPU |
-| `onnx` | `generic` 的别名 | — | 兼容旧命令 |
+| `onnx` / `openvino` / `torch` | `generic` 的别名 | — | 兼容旧命令与旧版 GUI/exe（旧名 `openvino`、`torch` 都走 `generic`） |
 
 多卡推理：`--gpus 0,1`（逗号分隔的卡号）或 `--gpus all`。`cuda` 与 `generic` 后端的 PyTorch / ONNX Runtime 路径会把每次评估的 batch 分到多张卡并行；不传时使用单卡。
 
@@ -280,7 +280,7 @@ Requires Python 3.9+ and PyTorch. Backend options:
 | `cuda` | PyTorch + CUDA | CUDA-enabled `torch` | Forces CUDA; raises an error when unavailable |
 | `cpu` | ONNX Runtime CPU (AVX2) | `onnxruntime` | CPU only; exports ONNX once (cached under `runs/onnx/`) |
 | `generic` | Vendor-agnostic GPU backend with automatic fallback | `onnxruntime` (CPU or a GPU build) + `torch`; optional `openvino` | Default. Tries in order: ONNX Runtime GPU provider (CUDA/NVIDIA → ROCm/AMD → DirectML/Windows → OpenVINO EP/Intel) → native OpenVINO GPU (Intel, OpenCL) → PyTorch CUDA → ONNX Runtime CPU |
-| `onnx` | Alias of `generic` | — | For legacy commands |
+| `onnx` / `openvino` / `torch` | Aliases of `generic` | — | Legacy commands and old GUI/exe builds (old `openvino` and `torch` names use `generic`) |
 
 Multi-GPU inference: `--gpus 0,1` (comma-separated device ids) or `--gpus all`. The PyTorch / ONNX Runtime paths of the `cuda` and `generic` backends split each evaluation batch across the listed GPUs. Without `--gpus` a single GPU is used.
 

@@ -39,8 +39,9 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--weights", default="")
     ap.add_argument("--config", default="")
-    ap.add_argument("--backend", default="generic", choices=("cuda", "cpu", "generic", "onnx"),
-                    help="cuda / cpu / generic（onnx 为 generic 别名）")
+    ap.add_argument("--backend", default="generic",
+                    choices=("cuda", "cpu", "generic", "onnx", "openvino", "torch"),
+                    help="cuda / cpu / generic / onnx; legacy aliases openvino and torch map to generic")
     ap.add_argument("--gpus", default="",
                     help="多卡推理：逗号分隔的 GPU 编号（如 0,1）或 all；默认自动选择单卡")
     ap.add_argument("--device", default="auto")
