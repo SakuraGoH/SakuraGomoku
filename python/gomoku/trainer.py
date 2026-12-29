@@ -114,7 +114,7 @@ def legal_mask_from_obs(obs: torch.Tensor) -> torch.Tensor:
     为避免全 ``-inf`` 产生 NaN，退化为“全部合法”。
     """
     if obs.dim() != 4:
-        raise ValueError(f"obs 必须是 4 维 (B, C, H, W)，收到 {tuple(obs.shape)}")
+        raise ValueError(f"obs must be 4-D (B, C, H, W), got {tuple(obs.shape)}")
     occupied = obs[:, 0].abs() + obs[:, 1].abs()
     legal = occupied.reshape(obs.shape[0], -1) < 1e-6
     no_legal = ~legal.any(dim=1)
@@ -136,7 +136,7 @@ def policy_target_smooth(
     """
     if policy.shape != legal.shape:
         raise ValueError(
-            f"policy {tuple(policy.shape)} 与 legal {tuple(legal.shape)} 形状不一致"
+            f"policy {tuple(policy.shape)} and legal {tuple(legal.shape)} shapes do not match"
         )
     legal_f = legal.to(dtype=policy.dtype)
     num_legal = legal_f.sum(dim=-1, keepdim=True).clamp_min(1.0)
@@ -237,21 +237,21 @@ class AlphaZeroTrainer:
         target_policy = batch["policy"].float()
         if target_policy.dim() != 2:
             raise ValueError(
-                f"policy 目标应为 (B, 225)，收到 {tuple(target_policy.shape)}"
+                f"policy target must be (B, 225), got {tuple(target_policy.shape)}"
             )
 
         out = self.model(obs)
         for key in ("policy", "value", "value_short", "margin", "value_deep"):
             if key not in out:
-                raise KeyError(f"模型输出缺少 '{key}'")
+                raise KeyError(f"model output is missing '{key}'")
 
         # ---- 合法掩码：优先用 buffer 提供的，否则从 obs 推导 ----
         if "legal_mask" in batch and batch["legal_mask"] is not None:
             legal = batch["legal_mask"].bool()
             if legal.shape != target_policy.shape:
                 raise ValueError(
-                    f"legal_mask {tuple(legal.shape)} 与 policy "
-                    f"{tuple(target_policy.shape)} 形状不一致"
+                    f"legal_mask {tuple(legal.shape)} and policy "
+                    f"{tuple(target_policy.shape)} shapes do not match"
                 )
             if not bool(legal.any(dim=-1).all()):
                 legal = legal.clone()
@@ -473,7 +473,7 @@ class AlphaZeroTrainer:
                 buffer = model_or_self
             model_or_self = None
         if buffer is None or not hasattr(buffer, "sample_batch"):
-            raise ValueError("evaluate_loss 需要提供 buffer")
+            raise ValueError("evaluate_loss requires a buffer")
 
         if model_or_self is None or model_or_self is self:
             model = self.model

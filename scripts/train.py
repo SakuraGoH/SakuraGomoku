@@ -102,20 +102,26 @@ def main() -> int:
     ap.add_argument("--gate", default=os.path.join(ROOT, "configs", "gate.json"))
     ap.add_argument("--train", default=os.path.join(ROOT, "configs", "train.json"))
     ap.add_argument("--device", default=None)
-    ap.add_argument("--iterations", type=int, default=None, help="本轮要跑多少个迭代（0/缺省=不限）")
-    ap.add_argument("--games", type=int, default=None, help="每轮自对弈局数")
-    ap.add_argument("--batch-size", type=int, default=None, help="训练 batch size")
-    ap.add_argument("--min-rows", type=int, default=None, help="进入训练的最小数据行数")
-    ap.add_argument("--max-reuse", type=int, default=None, help="每行数据最大复用次数")
-    ap.add_argument("--window-rows", type=int, default=None, help="滑动数据窗口行数")
-    ap.add_argument("--concurrent", type=int, default=None, help="并行对局数")
-    ap.add_argument("--fast-sims", type=int, default=None, help="快速搜索 sims")
-    ap.add_argument("--full-sims", type=int, default=None, help="完整搜索 sims")
-    ap.add_argument("--gate-games", type=int, default=None, help="gate 局数（0 = 关闭 gate）")
-    ap.add_argument("--gate-sims", type=int, default=None, help="gate 每步 sims")
-    ap.add_argument("--gate-threshold", type=int, default=None, help="gate 晋升所需胜局数")
+    ap.add_argument("--iterations", type=int, default=None,
+                    help="number of iterations to run (0/default = unlimited)")
+    ap.add_argument("--games", type=int, default=None, help="self-play games per iteration")
+    ap.add_argument("--batch-size", type=int, default=None, help="training batch size")
+    ap.add_argument("--min-rows", type=int, default=None,
+                    help="minimum number of data rows before training starts")
+    ap.add_argument("--max-reuse", type=int, default=None,
+                    help="maximum reuse count per data row")
+    ap.add_argument("--window-rows", type=int, default=None,
+                    help="sliding data window size in rows")
+    ap.add_argument("--concurrent", type=int, default=None, help="number of concurrent games")
+    ap.add_argument("--fast-sims", type=int, default=None, help="fast search sims")
+    ap.add_argument("--full-sims", type=int, default=None, help="full search sims")
+    ap.add_argument("--gate-games", type=int, default=None, help="gate games (0 = disable gate)")
+    ap.add_argument("--gate-sims", type=int, default=None, help="gate sims per move")
+    ap.add_argument("--gate-threshold", type=int, default=None,
+                    help="wins required for gate promotion")
     ap.add_argument("--print-every", type=int, default=None,
-                    help="epoch 内每多少步打印一次中间指标（0 = 只在 epoch 结束打印）")
+                    help="print intermediate metrics every N steps within an epoch "
+                         "(0 = only at epoch end)")
     args = ap.parse_args()
 
     cfg = build_config(args)

@@ -18,7 +18,7 @@ try:  # 编译产物（scripts/build_cpp.sh）
     from . import _gomoku_cpp as cpp
 except ImportError as exc:  # pragma: no cover - 仅在未编译时触发
     raise ImportError(
-        "缺少 C++ 扩展 _gomoku_cpp，请先运行 scripts/build_cpp.sh 编译。"
+        "C++ extension _gomoku_cpp is missing; build it first with scripts/build_cpp.sh."
     ) from exc
 
 

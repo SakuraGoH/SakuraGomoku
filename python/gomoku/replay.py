@@ -83,7 +83,7 @@ def apply_dihedral(x: np.ndarray, k: int, board_size: int = BOARD_SIZE) -> np.nd
     arr = np.asarray(x)
     k = int(k) % NUM_SYMMETRIES
     if arr.ndim < 1:
-        raise ValueError(f"apply_dihedral 需要至少一维输入，收到 {arr.shape}")
+        raise ValueError(f"apply_dihedral requires at least 1-D input, got {arr.shape}")
 
     if arr.shape[-2:] == (board_size, board_size):
         out = arr
@@ -101,7 +101,8 @@ def apply_dihedral(x: np.ndarray, k: int, board_size: int = BOARD_SIZE) -> np.nd
         return board.reshape(*flat_tail, board_size * board_size)
 
     raise ValueError(
-        f"apply_dihedral 无法处理形状 {arr.shape}（期望末维 {board_size} 或 {board_size * board_size}）"
+        f"apply_dihedral cannot handle shape {arr.shape} "
+        f"(expected last dim {board_size} or {board_size * board_size})"
     )
 
 
@@ -428,13 +429,14 @@ class ReplayBuffer:
                 obs = np.asarray(position.obs)
                 if obs.shape != (IN_PLANES, BOARD_SIZE, BOARD_SIZE):
                     raise ValueError(
-                        f"第 {game_index} 局第 {ply} 手 obs 形状应为 "
-                        f"{(IN_PLANES, BOARD_SIZE, BOARD_SIZE)}，实际 {obs.shape}"
+                        f"game {game_index} ply {ply}: obs shape should be "
+                        f"{(IN_PLANES, BOARD_SIZE, BOARD_SIZE)}, got {obs.shape}"
                     )
                 policy = np.asarray(position.policy).reshape(-1)
                 if policy.size != NUM_CELLS:
                     raise ValueError(
-                        f"第 {game_index} 局第 {ply} 手 policy 长度应为 {NUM_CELLS}，实际 {policy.size}"
+                        f"game {game_index} ply {ply}: policy length should be {NUM_CELLS}, "
+                        f"got {policy.size}"
                     )
 
                 # 每手根价值：优先 Position.root_value，回落 record.root_values[ply]
@@ -567,16 +569,16 @@ class ReplayBuffer:
         """
         batch_size = int(batch_size)
         if batch_size <= 0:
-            raise ValueError("batch_size 必须为正整数")
+            raise ValueError("batch_size must be a positive integer")
         generator = self.rng if rng is None else rng
 
         shards = self._sampling_shards()
         if not shards:
-            raise RuntimeError("回放缓冲区为空，无法采样")
+            raise RuntimeError("Replay buffer is empty; cannot sample")
         counts = np.asarray([self._samples(path) for path in shards], dtype=np.int64)
         total = int(counts.sum())
         if total <= 0:
-            raise RuntimeError("回放缓冲区没有样本，无法采样")
+            raise RuntimeError("Replay buffer has no samples; cannot sample")
 
         # 行级最大复用：只从未超限的行里采样
         if self.max_reuse_per_row > 0:
@@ -584,7 +586,7 @@ class ReplayBuffer:
                 [int(self._valid_mask(path).sum()) for path in shards], dtype=np.int64
             )
             if int(weights.sum()) <= 0:
-                raise BufferExhausted("所有数据行都已达到最大复用次数")
+                raise BufferExhausted("all data rows have reached the maximum reuse count")
         else:
             weights = counts
 

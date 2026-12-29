@@ -290,10 +290,10 @@ class TrainingLoop:
         model = self.play_model
         log("=" * 78)
         log(f"Model  {model.extra_repr()}")
-        log("参数表（name / shape / numel）:")
+        log("Parameter table (name / shape / numel):")
         for line in param_table(model).splitlines():
             log(line)
-        log("按组件汇总:")
+        log("Parameter summary by component:")
         for line in component_summary(model):
             log(line)
         log("=" * 78)
@@ -313,15 +313,16 @@ class TrainingLoop:
             pr = self.store.per_rule()
             log(f"  per_rule -> free={pr['free'].get('file')}(gen {pr['free'].get('generation')})  "
                 f"renju={pr['renju'].get('file')}(gen {pr['renju'].get('generation')})")
-            log(f"  free  -> 沿用（无禁手继续训练）")
-            log(f"  renju -> {'沿用文件中已有的有禁手参数' if ok_r else '文件中没有，随机初始化（从零开始）'}")
+            log("  free  -> reusing existing free weights (continuing free training)")
+            log("  renju -> " + ("reusing renju weights from the file"
+                                   if ok_r else "not in file; random init (starting from scratch)"))
         else:
             model.eval()
             path = self.store.save_random_init(model, cfg.model)
             self.trainer.model.load_state_dict(model.state_dict())
             self.renju_model.load_state_dict(model.state_dict())
             self.renju_trainer.model.load_state_dict(model.state_dict())
-            log(f"Initialised random weights -> {os.path.basename(path)} (自对弈从 random 开始)")
+            log(f"Initialised random weights -> {os.path.basename(path)} (self-play starts from random)")
         model.eval()
         self.trainer.model.to(self.device)
 
@@ -332,7 +333,7 @@ class TrainingLoop:
                     st = json.load(f)
                 start = int(st.get("next_iteration", 0))
             except Exception as exc:  # noqa: BLE001
-                log(f"WARN: run_state.json 读取失败 ({exc!r})，从 0 开始")
+                log(f"WARN: failed to read run_state.json ({exc!r}); starting from iteration 0")
         if cfg.loop.resume and os.path.exists(self.ckpt_path):
             try:
                 dual = DualTrainer({"free": self.trainer, "renju": self.renju_trainer})
@@ -347,21 +348,21 @@ class TrainingLoop:
                 if not (per.get("renju") or {}).get("fresh"):
                     self.renju_model.load_state_dict(self.renju_trainer.model.state_dict())
                 else:
-                    log("  renju -> 检查点里没有这条规则，保持随机初始化（从零开始训练）")
+                    log("  renju -> rule not present in checkpoint; keeping random init (starting from scratch)")
                 self.play_model.eval()
                 self.renju_model.eval()
                 overrides = meta.get("cfg_overrides") or {}
                 if overrides:
                     log(
-                        "WARN: 检查点里存的旧超参与当前配置不同，已以当前配置为准"
-                        "（检查点只恢复模型/优化器/步数）："
+                        "WARN: checkpoint hyperparameters differ from the current config; "
+                        "using the current config (checkpoint restores only model/optimizer/step):"
                     )
                     for key, diff in sorted(overrides.items()):
                         log(
                             f"    {key}: checkpoint={diff['checkpoint']} -> using={diff['using']}"
                         )
             except Exception as exc:  # noqa: BLE001
-                log(f"WARN: 检查点加载失败 ({exc!r})，训练状态从当前权重重新开始")
+                log(f"WARN: failed to load checkpoint ({exc!r}); training state restarts from current weights")
         self.iteration = start
         log(f"Run dir: {self.run_dir}")
         log(f"Weights: {self.store.describe()}")
@@ -377,12 +378,13 @@ class TrainingLoop:
         total_games = int(cfg.run.games_per_iter)
         if total_games <= 0:
             raise ValueError(
-                f"run.games_per_iter 必须为正（当前 {total_games}），请在 configs/train.json 的 run 段检查"
+                f"run.games_per_iter must be positive (got {total_games}); "
+                f"check the run section of configs/train.json"
             )
         self.log(
             format_config_block(
-                f"Self-play config (iteration {iteration})；本轮对局数={total_games}"
-                f"（来自 configs/train.json 的 run.games_per_iter）",
+                f"Self-play config (iteration {iteration}); games this iteration={total_games} "
+                f"(from run.games_per_iter in configs/train.json)",
                 [("search", cfg.search), ("selfplay", cfg.selfplay)],
             )
         )
@@ -462,7 +464,7 @@ class TrainingLoop:
         ) -> None:
             # epoch 内部的子周期：看损失和准确率在 epoch 中间的走势
             log(
-                f"Train  e{epoch_no}/{epochs} step {step_in_epoch:>4}/{steps_in_epoch}  "
+                f"Train  e{epoch_no}/{epochs} step {step_in_epoch:>4}/{steps_in_epoch}  [free]  "
                 f"policy_loss={m['policy_loss']:.4f}  value_loss={m['value_loss']:.4f}  "
                 f"top1={m['policy_top1']:.3f}  loss={m['loss']:.4f}  "
                 f"lr={m['lr']:.2e}  window={secs:.1f}s"
@@ -471,7 +473,7 @@ class TrainingLoop:
         def on_epoch(epoch: int, epochs: int, m: Dict[str, float], secs: float) -> None:
             # 三个主指标单独一行：策略损失、价值损失、第一选点预测准确率
             log(
-                f"Train  epoch {epoch}/{epochs}  "
+                f"Train  epoch {epoch}/{epochs}  [free]  "
                 f"policy_loss={m['policy_loss']:.4f}  value_loss={m['value_loss']:.4f}  "
                 f"top1={m['policy_top1']:.3f}\n"
                 f"       loss={m['loss']:.4f}  short={m['short_loss']:.4f}  "
@@ -481,7 +483,7 @@ class TrainingLoop:
             )
 
         log(
-            f"Train  start  iterations buffered={len(self.buffer)}  valid={self.buffer.valid_len()}  "
+            f"Train  start  [free]  iterations buffered={len(self.buffer)}  valid={self.buffer.valid_len()}  "
             f"batch={cfg.train.batch_size}  epochs={cfg.train.epochs_per_iter}"
         )
         t0 = time.time()
@@ -525,6 +527,11 @@ class TrainingLoop:
                 )
 
             t1 = time.time()
+            log(
+                f"Train  start  [renju]  iterations buffered={len(self.renju_buffer)}  "
+                f"valid={self.renju_buffer.valid_len()}  batch={cfg.train.batch_size}  "
+                f"epochs={cfg.train.epochs_per_iter}"
+            )
             m_r = self.renju_trainer.train_iteration(
                 self.renju_buffer, iteration, on_epoch=on_epoch_r, on_step=on_step_r
             )
@@ -663,19 +670,20 @@ class TrainingLoop:
             for r in ("free", "renju")
         }
         for rule in ("free", "renju"):
-            log(f"Gate  [{rule}] 开始（{cfg.gate.games} 局，规则={'有禁手' if rule == 'renju' else '无禁手'}）")
+            rule_text = "renju (forbidden moves)" if rule == "renju" else "free"
+            log(f"Gate  [{rule}] start ({cfg.gate.games} games, rule={rule_text})")
             results[rule] = self._gate(iteration, candidate_path, rule=rule)
         passed = [r for r, v in results.items() if v.get("promoted")]
         detail = {r: (int(v.get("new_wins", 0)), int(v.get("games", 0))) for r, v in results.items()}
         if len(passed) == len(results):
             dst = self.store.promote(candidate_path)
-            log(f"Gate  PROMOTE 两种规则都通过 {detail}  -> models/{os.path.basename(dst)}")
+            log(f"Gate  PROMOTE both rules passed {detail}  -> models/{os.path.basename(dst)}")
             out = {"promoted": True, "promoted_path": dst, "per_rule": detail, "promoted_rules": passed}
         elif passed:
             # 各自独立晋升：只替换通过的那条规则的参数，另一条保持当前 best
             dst = self.store.promote_rule(candidate_path, passed[0])
             log(f"Gate  PROMOTE [{passed[0]}]  {detail} -> models/{os.path.basename(dst)} "
-                f"（另一条规则沿用当前 best）")
+                f"(other rule keeps current best)")
             out = {"promoted": True, "promoted_path": dst, "per_rule": detail, "promoted_rules": passed}
         else:
             dst = self.store.reject(candidate_path)
@@ -688,9 +696,9 @@ class TrainingLoop:
             self.store.load_into(self.renju_model, dst, which="renju")
             self.renju_model.to(self.device).eval()
             pr = self.store.per_rule()
-            log(f"Gate  当前权重 -> free={pr['free'].get('file')}(gen {pr['free'].get('generation')})  "
+            log(f"Gate  current weights -> free={pr['free'].get('file')}(gen {pr['free'].get('generation')})  "
                 f"renju={pr['renju'].get('file')}(gen {pr['renju'].get('generation')})  "
-                f"[合并文件 {os.path.basename(dst)}]")
+                f"[combined file {os.path.basename(dst)}]")
         out["elo"] = {}
         if out.get("promoted"):
             per_rule = self.store.per_rule()
@@ -715,8 +723,8 @@ class TrainingLoop:
         if not self.store.list_candidates():
             return None
         self.log(
-            f"Gate  test/ 里有 {len(self.store.list_candidates())} 个待测权重，"
-            f"先 gate 再进行本轮自对弈/训练"
+            f"Gate  {len(self.store.list_candidates())} candidate weight(s) in test/; "
+            f"running gate before this iteration's self-play/training"
         )
         promoted: Optional[Dict[str, Any]] = None
         while True:
@@ -802,7 +810,7 @@ class TrainingLoop:
         if max(valid, valid_renju) < cfg.run.min_rows_to_train:
             self.log(
                 f"Train  skipped  valid_rows free={valid} renju={valid_renju} < "
-                f"min_rows_to_train={cfg.run.min_rows_to_train}；回到自对弈继续积累数据"
+                f"min_rows_to_train={cfg.run.min_rows_to_train}; returning to self-play to collect more data"
             )
             stats["trained"] = False
         else:
@@ -829,12 +837,12 @@ class TrainingLoop:
                 samples=steps * int(cfg.train.batch_size),
             )
             self.log(f"Export  checkpoint -> {os.path.relpath(cand, self.run_dir)}  "
-                     f"(free + renju 两套参数)")
+                     f"(free + renju parameter sets)")
             stats["exported"] = os.path.basename(cand)
             del ckpt, exported
 
             self.log(
-                "Gate  candidate 已导出到 test/，将在下一轮开始时先 gate，再进行新的训练"
+                "Gate  candidate exported to test/; gate runs at the start of the next iteration before new training"
             )
 
         stats["iter_sec"] = time.time() - t0

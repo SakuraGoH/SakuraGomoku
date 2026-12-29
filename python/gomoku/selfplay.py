@@ -361,7 +361,7 @@ class SelfPlayRunner:
                 )
             if not slots:
                 if not progressed:
-                    raise RuntimeError("自对弈停滞：没有活跃对局且无进展")
+                    raise RuntimeError("Self-play stalled: no active games and no progress")
                 stagnant = 0
                 continue
 
@@ -384,7 +384,7 @@ class SelfPlayRunner:
             if total == 0:
                 stagnant += 1
                 if stagnant > 8:
-                    raise RuntimeError("自对弈停滞：连续多轮无法产生待评估叶子")
+                    raise RuntimeError("Self-play stalled: no evaluable leaves produced for several rounds")
                 continue
             stagnant = 0
 

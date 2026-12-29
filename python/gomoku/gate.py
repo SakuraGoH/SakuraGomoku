@@ -52,8 +52,8 @@ def run_gate(
         log(
             f"Gate  result  games={len(results)}/{int(gate.games)} new={new_wins} "
             f"old={old_wins} draw={draws} win_rate={win_rate:.3f}  "
-            f"-> {'PASS' if promoted else 'FAIL'} (规则: 赢>输 即通过，平局剔除)"
-            + (f"  [提前结束: 胜局先到 {int(gate.win_threshold)}]" if early else "")
+            f"-> {'PASS' if promoted else 'FAIL'} (rule: pass if new wins > old wins; draws excluded)"
+            + (f"  [early stop: reached {int(gate.win_threshold)} wins]" if early else "")
         )
     return {
         "new_wins": new_wins,

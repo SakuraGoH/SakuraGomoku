@@ -223,7 +223,7 @@ class WeightStore:
         if new_sd is None and which == "free":
             new_sd = cand.get("model")
         if new_sd is None:
-            raise ValueError(f"候选权重里没有 {which} 的参数")
+            raise ValueError(f"candidate weights do not contain parameters for '{which}'")
         models[which] = new_sd
         for r in ("free", "renju"):
             if r not in models:
